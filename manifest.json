@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "FindDoctors Σάρωση Πόλεων",
+  "version": "0.2.0",
+  "description": "Σαρώνει όλες τις πόλεις ενός νομού από την ενεργή συνεδρία σου στο finddoctors.gov.gr.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://www.finddoctors.gov.gr/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    },
+    "default_title": "FindDoctors Σάρωση Πόλεων",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.finddoctors.gov.gr/p-appointment/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "page-bridge.js"
+      ],
+      "matches": [
+        "https://www.finddoctors.gov.gr/*"
+      ]
+    }
+  ]
+}
