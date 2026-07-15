@@ -15,6 +15,15 @@ body {
   padding: 12px;
 }
 
+body.fd-embedded {
+  width: 100%;
+}
+
+body.fd-embedded .app {
+  width: 100%;
+  min-height: 100vh;
+}
+
 .header h1,
 .results-head h2,
 .step-head h2 {
@@ -25,6 +34,15 @@ body {
 .step-head p {
   margin: 4px 0 0;
   color: #475569;
+}
+
+.field-help {
+  display: block;
+  margin-top: 4px;
+  min-height: 30px;
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.35;
 }
 
 .panel {
@@ -158,6 +176,19 @@ input[type="datetime-local"] {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+  align-items: start;
+}
+
+.grid > label {
+  align-content: start;
+}
+
+.advanced-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
 }
 
 .preset-actions {
@@ -170,6 +201,7 @@ input[type="datetime-local"] {
   display: flex;
   flex-wrap: wrap;
   gap: 10px 14px;
+  margin-left: auto;
 }
 
 .checks label {
@@ -177,6 +209,21 @@ input[type="datetime-local"] {
   align-items: center;
   gap: 6px;
   font-weight: 600;
+}
+
+@media (max-width: 560px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+
+  .field-help {
+    min-height: 0;
+  }
+
+  .checks {
+    width: 100%;
+    margin-left: 0;
+  }
 }
 
 .actions {

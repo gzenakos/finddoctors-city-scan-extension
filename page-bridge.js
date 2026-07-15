@@ -35,6 +35,21 @@
     return new Promise((resolve) => window.setTimeout(resolve, ms));
   }
 
+  async function forEachConcurrent(items, limit, worker) {
+    let nextIndex = 0;
+    const workerCount = Math.min(items.length, Math.max(1, limit));
+
+    async function runWorker() {
+      while (nextIndex < items.length) {
+        const index = nextIndex;
+        nextIndex += 1;
+        await worker(items[index], index);
+      }
+    }
+
+    await Promise.all(Array.from({ length: workerCount }, runWorker));
+  }
+
   function toNumber(value) {
     if (value === null || value === undefined || value === "") {
       return null;
@@ -269,41 +284,48 @@
     }
 
     const controller = new AbortController();
-    scan.controller = controller;
+    if (!scan.controllers) {
+      scan.controllers = new Set();
+    }
+    scan.controllers.add(controller);
     return controller;
   }
 
   async function fetchJson(url, options, scan) {
     const controller = createAbortController(scan);
-    const response = await fetch(url, {
-      method: options?.method || "GET",
-      body: options?.body,
-      credentials: "include",
-      headers: {
-        authorization: "no-auth",
-        accept: "application/json",
-        ...(options?.body ? { "content-type": "application/json" } : {})
-      },
-      signal: controller?.signal
-    });
+    try {
+      const response = await fetch(url, {
+        method: options?.method || "GET",
+        body: options?.body,
+        credentials: "include",
+        headers: {
+          authorization: "no-auth",
+          accept: "application/json",
+          ...(options?.body ? { "content-type": "application/json" } : {})
+        },
+        signal: controller?.signal
+      });
 
-    const text = await response.text();
-    let data = null;
+      const text = await response.text();
+      let data = null;
 
-    if (text) {
-      try {
-        data = JSON.parse(text);
-      } catch {
-        data = text;
+      if (text) {
+        try {
+          data = JSON.parse(text);
+        } catch {
+          data = text;
+        }
       }
-    }
 
-    if (!response.ok) {
-      const detail = typeof data === "string" ? data.slice(0, 300) : JSON.stringify(data).slice(0, 300);
-      throw new Error(`${response.status} ${response.statusText}${detail ? ` - ${detail}` : ""}`);
-    }
+      if (!response.ok) {
+        const detail = typeof data === "string" ? data.slice(0, 300) : JSON.stringify(data).slice(0, 300);
+        throw new Error(`${response.status} ${response.statusText}${detail ? ` - ${detail}` : ""}`);
+      }
 
-    return data;
+      return data;
+    } finally {
+      scan?.controllers?.delete(controller);
+    }
   }
 
   async function loadBootstrapLookups() {
@@ -443,13 +465,15 @@
   async function runScan(requestId, config) {
     if (activeScan) {
       activeScan.cancelled = true;
-      activeScan.controller?.abort();
+      for (const controller of activeScan.controllers || []) {
+        controller.abort();
+      }
     }
 
     const scan = {
       requestId,
       cancelled: false,
-      controller: null
+      controllers: new Set()
     };
     activeScan = scan;
 
@@ -478,6 +502,7 @@
       const uniqueTimeGroups = new Set();
       const results = [];
       const pauseMs = Math.max(0, Number(config.delayMs || 0));
+      const parallelRequests = Math.min(6, Math.max(1, Number(config.parallelRequests || 4)));
 
       for (const city of cities) {
         if (scan.cancelled) {
@@ -533,16 +558,12 @@
           const foreaGroupNames = new Set();
           let foreaProviderMatches = 0;
 
-          for (let providerIndex = 0; providerIndex < providers.length; providerIndex += 1) {
+          let providersCompleted = 0;
+          await forEachConcurrent(providers, parallelRequests, async (provider) => {
             if (scan.cancelled) {
-              emit(CANCELLED_EVENT, {
-                requestId,
-                message: "Η αναζήτηση ακυρώθηκε."
-              });
               return;
             }
 
-            const provider = providers[providerIndex];
             emit(PROGRESS_EVENT, {
               requestId,
               progress: {
@@ -552,43 +573,48 @@
                 cityName: city.name,
                 foreaId: forea.id,
                 foreaName: forea.name,
-                providerCurrent: providerIndex + 1,
+                providerCurrent: providersCompleted,
                 providerTotal: providers.length,
-                label: buildProgressLabel(city, forea, providerIndex + 1, providers.length)
+                label: buildProgressLabel(city, forea, providersCompleted, providers.length)
               }
             });
 
             const groupNames = await fetchGroupNamesForProvider(searchCriteria, provider, scan);
 
-            if (!groupNames.length) {
-              if (pauseMs > 0) {
-                await sleep(pauseMs);
+            if (groupNames.length) {
+              foreaProviderMatches += 1;
+              cityProviderMatches += 1;
+
+              if (provider.coordinate) {
+                const pointKey = `${provider.coordinate.latitude},${provider.coordinate.longitude}`;
+                if (!cityPointMap.has(pointKey)) {
+                  cityPointMap.set(pointKey, {
+                    latitude: provider.coordinate.latitude,
+                    longitude: provider.coordinate.longitude
+                  });
+                }
               }
-              continue;
-            }
 
-            foreaProviderMatches += 1;
-            cityProviderMatches += 1;
-
-            if (provider.coordinate) {
-              const pointKey = `${provider.coordinate.latitude},${provider.coordinate.longitude}`;
-              if (!cityPointMap.has(pointKey)) {
-                cityPointMap.set(pointKey, {
-                  latitude: provider.coordinate.latitude,
-                  longitude: provider.coordinate.longitude
-                });
+              for (const groupName of groupNames) {
+                foreaGroupNames.add(groupName);
+                cityGroupNames.add(groupName);
+                uniqueTimeGroups.add(groupName);
               }
-            }
-
-            for (const groupName of groupNames) {
-              foreaGroupNames.add(groupName);
-              cityGroupNames.add(groupName);
-              uniqueTimeGroups.add(groupName);
             }
 
             if (pauseMs > 0) {
               await sleep(pauseMs);
             }
+
+            providersCompleted += 1;
+          });
+
+          if (scan.cancelled) {
+            emit(CANCELLED_EVENT, {
+              requestId,
+              message: "Η αναζήτηση ακυρώθηκε."
+            });
+            return;
           }
 
           if (foreaGroupNames.size > 0) {
@@ -739,7 +765,9 @@
 
             if (didCancel) {
               activeScan.cancelled = true;
-              activeScan.controller?.abort();
+              for (const controller of activeScan.controllers || []) {
+                controller.abort();
+              }
             }
 
             respond(requestId, true, { cancelled: didCancel });

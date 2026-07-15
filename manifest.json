@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FindDoctors Σάρωση Πόλεων",
-  "version": "0.2.0",
+  "version": "0.4.3",
   "description": "Σαρώνει όλες τις πόλεις ενός νομού από την ενεργή συνεδρία σου στο finddoctors.gov.gr.",
   "icons": {
     "16": "icons/icon16.png",
@@ -35,13 +35,19 @@
       "js": [
         "content.js"
       ],
+      "css": [
+        "content.css"
+      ],
       "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [
     {
       "resources": [
-        "page-bridge.js"
+        "page-bridge.js",
+        "popup.html",
+        "popup.css",
+        "popup.js"
       ],
       "matches": [
         "https://www.finddoctors.gov.gr/*"

@@ -9,6 +9,7 @@ $stageDir = Join-Path $distDir "package"
 $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
 $version = $manifest.version
 $zipPath = Join-Path $distDir "finddoctors-city-scan-extension-$version.zip"
+$versionDir = Join-Path $distDir "finddoctors-city-scan-extension-$version"
 
 New-Item -ItemType Directory -Force -Path $distDir | Out-Null
 if (Test-Path $stageDir) {
@@ -20,6 +21,7 @@ $include = @(
   "manifest.json",
   "background.js",
   "content.js",
+  "content.css",
   "page-bridge.js",
   "popup.html",
   "popup.css",
@@ -57,6 +59,11 @@ foreach ($icon in $requiredIcons) {
   }
 }
 
+if (Test-Path $versionDir) {
+  Remove-Item -Recurse -Force $versionDir
+}
+Copy-Item -Recurse -Force $stageDir $versionDir
+
 if (Test-Path $zipPath) {
   Remove-Item -Force $zipPath
 }
@@ -64,3 +71,4 @@ if (Test-Path $zipPath) {
 Compress-Archive -Path (Join-Path $stageDir "*") -DestinationPath $zipPath -CompressionLevel Optimal
 
 Write-Host "Created package: $zipPath"
+Write-Host "Created unpacked package: $versionDir"

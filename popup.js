@@ -1,9 +1,13 @@
+const isEmbedded = new URLSearchParams(window.location.search).has("embedded");
+document.body.classList.toggle("fd-embedded", isEmbedded);
+
 const DEFAULT_CONFIG = {
   specialityId: 13,
   prefectureId: 5,
   startDate: toInputDateTime(new Date()),
   endDate: toInputDateTime(addDays(new Date(), 120)),
   delayMs: 0,
+  parallelRequests: 4,
   isCovid: false,
   isAfternoon: false,
   selectedGroupName: ""
@@ -17,6 +21,7 @@ const elements = {
   nextWeekOnlyButton: document.getElementById("nextWeekOnlyButton"),
   nextTwoWeeksButton: document.getElementById("nextTwoWeeksButton"),
   delayMs: document.getElementById("delayMs"),
+  parallelRequests: document.getElementById("parallelRequests"),
   isCovid: document.getElementById("isCovid"),
   isAfternoon: document.getElementById("isAfternoon"),
   groupNameSelect: document.getElementById("groupNameSelect"),
@@ -30,6 +35,7 @@ const elements = {
   statusText: document.getElementById("statusText"),
   progressText: document.getElementById("progressText"),
   summaryText: document.getElementById("summaryText"),
+  durationText: document.getElementById("durationText"),
   messageText: document.getElementById("messageText"),
   resultsBody: document.getElementById("resultsBody"),
   resultsCount: document.getElementById("resultsCount")
@@ -112,6 +118,27 @@ function statusLabel(status) {
     default:
       return "Αδράνεια";
   }
+}
+
+function formatDuration(startedAt, finishedAt) {
+  if (!startedAt || !finishedAt) {
+    return "-";
+  }
+
+  const elapsedMs = new Date(finishedAt).getTime() - new Date(startedAt).getTime();
+  if (!Number.isFinite(elapsedMs) || elapsedMs < 0) {
+    return "-";
+  }
+
+  const totalSeconds = Math.max(1, Math.round(elapsedMs / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+
+  if (!minutes) {
+    return `${seconds} δευτ.`;
+  }
+
+  return `${minutes} λεπ. ${seconds} δευτ.`;
 }
 
 function escapeHtml(value) {
@@ -267,6 +294,7 @@ function fillForm(config) {
   elements.startDate.value = merged.startDate;
   elements.endDate.value = merged.endDate;
   elements.delayMs.value = merged.delayMs;
+  elements.parallelRequests.value = merged.parallelRequests;
   elements.isCovid.checked = Boolean(merged.isCovid);
   elements.isAfternoon.checked = Boolean(merged.isAfternoon);
   renderForeaSummary();
@@ -280,6 +308,7 @@ function readForm() {
     startDate: elements.startDate.value,
     endDate: elements.endDate.value,
     delayMs: Number(elements.delayMs.value || 0),
+    parallelRequests: Math.min(6, Math.max(1, Number(elements.parallelRequests.value || 4))),
     isCovid: elements.isCovid.checked,
     isAfternoon: elements.isAfternoon.checked
   };
@@ -406,6 +435,11 @@ function renderState(state) {
   } else {
     elements.summaryText.textContent = "-";
   }
+
+  elements.durationText.textContent = formatDuration(
+    currentState.startedAt,
+    currentState.finishedAt
+  );
 
   if (currentState.error) {
     setMessage(currentState.error, true);

@@ -62,17 +62,29 @@
             <label>
               <span>Καθυστέρηση ms</span>
               <input id="delayMs" type="number" min="0" step="25">
+              <small class="field-help">
+                Αναμονή ανά πάροχο. 0 = μέγιστη ταχύτητα.
+              </small>
+            </label>
+            <label>
+              <span>Παράλληλοι έλεγχοι</span>
+              <input id="parallelRequests" type="number" min="1" max="6" step="1">
+              <small class="field-help">
+                Ταυτόχρονοι έλεγχοι παρόχων. Προτεινόμενο: 4.
+              </small>
             </label>
           </div>
 
-          <div class="preset-actions">
-            <button id="nextWeekOnlyButton" type="button">Μόνο επόμενη εβδομάδα</button>
-            <button id="nextTwoWeeksButton" type="button">Επόμενες 2 εβδομάδες</button>
-          </div>
+          <div class="advanced-footer">
+            <div class="preset-actions">
+              <button id="nextWeekOnlyButton" type="button">Μόνο επόμενη εβδομάδα</button>
+              <button id="nextTwoWeeksButton" type="button">Επόμενες 2 εβδομάδες</button>
+            </div>
 
-          <div class="checks">
-            <label><input id="isCovid" type="checkbox"> COVID</label>
-            <label><input id="isAfternoon" type="checkbox"> Απογευματινά</label>
+            <div class="checks">
+              <label><input id="isCovid" type="checkbox"> COVID</label>
+              <label><input id="isAfternoon" type="checkbox"> Απογευματινά</label>
+            </div>
           </div>
         </details>
 
@@ -115,6 +127,10 @@
         <div class="status-row">
           <strong>Σύνοψη</strong>
           <span id="summaryText">-</span>
+        </div>
+        <div class="status-row">
+          <strong>Διάρκεια</strong>
+          <span id="durationText">-</span>
         </div>
         <div id="messageText" class="message"></div>
       </section>

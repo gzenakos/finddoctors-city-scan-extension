@@ -26,7 +26,7 @@ This Chrome extension runs the availability scan from your live `finddoctors.gov
 
    `https://www.finddoctors.gov.gr/p-appointment/#/patients/search-appointment`
 
-2. Click the extension icon.
+2. From the main menu, click **Σάρωση Πόλεων**, or click the extension icon from any appointment page.
 3. Select the `Ειδικότητα`.
 4. Select the `Νομός`.
 5. Click **Φόρτωση GroupName και Πόλεων**.
@@ -39,4 +39,5 @@ This Chrome extension runs the availability scan from your live `finddoctors.gov
 - The scan runs from the page context inside your signed-in tab because direct external requests were returning `403`.
 - The popup stores the last config and last run state in extension storage.
 - `Pause ms` adds a delay between provider checks. Set it to `0` for faster scans.
+- `Παράλληλοι έλεγχοι` controls scan concurrency. The default `4` is faster while keeping request load bounded; use `1` for fully sequential scanning.
 - `groupName` is discovered from slot-calendar calls, so step 3 is based on the first available week found for each provider.
