@@ -1,54 +1,85 @@
+const SITE_URL = "https://www.finddoctors.gov.gr/p-appointment/";
+const CONFIG_KEY = "fdCitySweepConfig";
+const LOOKUPS_KEY = "fdCitySweepLookups";
+const LOOKUPS_TTL_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const ACTIVE_STATUSES = new Set(["starting", "running", "cancelling"]);
+
+const isEmbedded = new URLSearchParams(window.location.search).has("embedded");
+document.body.classList.toggle("fd-embedded", isEmbedded);
+
 const DEFAULT_CONFIG = {
-  specialityId: 13,
-  prefectureId: 5,
-  startDate: toInputDateTime(new Date()),
-  endDate: toInputDateTime(addDays(new Date(), 120)),
+  specialityId: null,
+  prefectureId: null,
+  foreaIds: null,
+  rangePreset: "120",
+  startDate: "",
+  endDate: "",
   delayMs: 0,
+  parallelRequests: 4,
   isCovid: false,
-  isAfternoon: false,
-  selectedGroupName: ""
+  isAfternoon: false
 };
 
-const elements = {
-  specialitySelect: document.getElementById("specialitySelect"),
-  prefectureSelect: document.getElementById("prefectureSelect"),
-  startDate: document.getElementById("startDate"),
-  endDate: document.getElementById("endDate"),
-  nextWeekOnlyButton: document.getElementById("nextWeekOnlyButton"),
-  nextTwoWeeksButton: document.getElementById("nextTwoWeeksButton"),
-  delayMs: document.getElementById("delayMs"),
-  isCovid: document.getElementById("isCovid"),
-  isAfternoon: document.getElementById("isAfternoon"),
-  groupNameSelect: document.getElementById("groupNameSelect"),
-  foreaSummary: document.getElementById("foreaSummary"),
-  foreaHint: document.getElementById("foreaHint"),
-  locationSortButton: document.getElementById("locationSortButton"),
-  locationStatus: document.getElementById("locationStatus"),
-  runButton: document.getElementById("runButton"),
-  cancelButton: document.getElementById("cancelButton"),
-  exportButton: document.getElementById("exportButton"),
-  statusText: document.getElementById("statusText"),
-  progressText: document.getElementById("progressText"),
-  summaryText: document.getElementById("summaryText"),
-  messageText: document.getElementById("messageText"),
-  resultsBody: document.getElementById("resultsBody"),
-  resultsCount: document.getElementById("resultsCount")
+const STATUS_LABELS = {
+  idle: "Αδράνεια",
+  starting: "Εκκίνηση",
+  running: "Σε εξέλιξη",
+  cancelling: "Ακύρωση",
+  cancelled: "Ακυρώθηκε",
+  done: "Ολοκληρώθηκε",
+  error: "Σφάλμα"
 };
 
-let currentState = null;
+const elements = Object.fromEntries(
+  [
+    "statusPill",
+    "notice",
+    "noticeText",
+    "openSiteButton",
+    "searchForm",
+    "formFields",
+    "specialitySelect",
+    "prefectureSelect",
+    "foreaSummary",
+    "rangePresets",
+    "startDate",
+    "endDate",
+    "isAfternoon",
+    "isCovid",
+    "parallelRequests",
+    "delayMs",
+    "formError",
+    "runButton",
+    "cancelButton",
+    "progressPanel",
+    "progressTitle",
+    "durationText",
+    "progressBar",
+    "progressText",
+    "messageText",
+    "warningText",
+    "resultsCount",
+    "exportButton",
+    "groupNameSelect",
+    "sortSelect",
+    "locationStatus",
+    "resultsTable",
+    "resultsBody"
+  ].map((id) => [id, document.getElementById(id)])
+);
+
+let currentState = { status: "idle", results: [] };
 let currentTab = null;
-let lookups = {
-  specialities: [],
-  foreis: [],
-  prefectures: []
-};
+let lookups = { specialities: [], foreis: [], prefectures: [] };
 let selectedForeaIds = new Set();
-let locationSortState = {
-  enabled: false,
-  loading: false,
-  coords: null,
-  accuracy: null
-};
+let rangePreset = DEFAULT_CONFIG.rangePreset;
+let userLocation = null;
+let durationTimer = null;
+let renderedResultsKey = "";
+let renderedGroupsKey = null;
+
+// ---------- Dates ----------
 
 function addDays(date, days) {
   const next = new Date(date);
@@ -58,23 +89,31 @@ function addDays(date, days) {
 
 function startOfNextWeek(date) {
   const next = new Date(date);
-  const day = next.getDay();
-  const daysUntilNextMonday = ((8 - day) % 7) || 7;
+  const daysUntilNextMonday = (8 - next.getDay()) % 7 || 7;
   next.setDate(next.getDate() + daysUntilNextMonday);
   next.setHours(0, 0, 0, 0);
   return next;
 }
 
-function endOfNextWeek(date) {
-  const end = addDays(startOfNextWeek(date), 6);
+function endOfDay(date) {
+  const end = new Date(date);
   end.setHours(23, 59, 0, 0);
   return end;
 }
 
-function endOfNextTwoWeeks(date) {
-  const end = addDays(startOfNextWeek(date), 13);
-  end.setHours(23, 59, 0, 0);
-  return end;
+function rangeForPreset(preset, now = new Date()) {
+  switch (preset) {
+    case "week":
+      return [startOfNextWeek(now), endOfDay(addDays(startOfNextWeek(now), 6))];
+    case "twoWeeks":
+      return [startOfNextWeek(now), endOfDay(addDays(startOfNextWeek(now), 13))];
+    case "30":
+      return [now, addDays(now, 30)];
+    case "120":
+      return [now, addDays(now, 120)];
+    default:
+      return null;
+  }
 }
 
 function pad(value) {
@@ -82,37 +121,37 @@ function pad(value) {
 }
 
 function toInputDateTime(date) {
-  return [
-    date.getFullYear(),
-    "-",
-    pad(date.getMonth() + 1),
-    "-",
-    pad(date.getDate()),
-    "T",
-    pad(date.getHours()),
-    ":",
-    pad(date.getMinutes())
-  ].join("");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+    date.getHours()
+  )}:${pad(date.getMinutes())}`;
 }
 
-function statusLabel(status) {
-  switch (status) {
-    case "starting":
-      return "Εκκίνηση";
-    case "running":
-      return "Σε εξέλιξη";
-    case "cancelling":
-      return "Ακύρωση";
-    case "cancelled":
-      return "Ακυρώθηκε";
-    case "done":
-      return "Ολοκληρώθηκε";
-    case "error":
-      return "Σφάλμα";
-    default:
-      return "Αδράνεια";
+function formatDay(value, withWeekday = false) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "-";
   }
+  return date.toLocaleDateString("el-GR", {
+    ...(withWeekday ? { weekday: "short" } : {}),
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric"
+  });
 }
+
+function formatDuration(startedAt, finishedAt) {
+  const elapsedMs = new Date(finishedAt).getTime() - new Date(startedAt).getTime();
+  if (!startedAt || !Number.isFinite(elapsedMs) || elapsedMs < 0) {
+    return "";
+  }
+
+  const totalSeconds = Math.round(elapsedMs / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return minutes ? `${minutes} λεπ. ${seconds} δευτ.` : `${seconds} δευτ.`;
+}
+
+// ---------- Small helpers ----------
 
 function escapeHtml(value) {
   return String(value)
@@ -123,410 +162,539 @@ function escapeHtml(value) {
     .replaceAll("'", "&#39;");
 }
 
-function setMessage(text, isError = false) {
-  elements.messageText.textContent = text || "";
-  elements.messageText.className = isError ? "message error" : "message";
+function plural(count, one, many) {
+  return `${count} ${count === 1 ? one : many}`;
 }
 
-function setForeaHint(text, isError = false) {
-  elements.foreaHint.textContent = text || "";
-  elements.foreaHint.className = isError ? "hint error" : "hint";
+function isSiteTab(tab) {
+  return Boolean(tab?.id && tab.url?.startsWith(SITE_URL));
 }
 
-function toRadians(value) {
-  return (value * Math.PI) / 180;
+function isRunning() {
+  return ACTIVE_STATUSES.has(currentState.status);
+}
+
+function showBanner(element, text, variant) {
+  element.hidden = !text;
+  element.textContent = text || "";
+  if (variant) {
+    element.className = `banner banner--${variant}`;
+  }
 }
 
 function distanceKm(from, to) {
-  const earthRadiusKm = 6371;
+  const toRadians = (value) => (value * Math.PI) / 180;
   const deltaLat = toRadians(to.latitude - from.latitude);
   const deltaLng = toRadians(to.longitude - from.longitude);
   const a =
-    Math.sin(deltaLat / 2) * Math.sin(deltaLat / 2) +
+    Math.sin(deltaLat / 2) ** 2 +
     Math.cos(toRadians(from.latitude)) *
       Math.cos(toRadians(to.latitude)) *
-      Math.sin(deltaLng / 2) *
-      Math.sin(deltaLng / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return earthRadiusKm * c;
+      Math.sin(deltaLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function getRowDistanceKm(row) {
-  if (!locationSortState.coords || !Array.isArray(row.points) || !row.points.length) {
+function rowDistanceKm(row) {
+  if (!userLocation || !Array.isArray(row.points)) {
     return null;
   }
 
-  let bestDistance = null;
+  let best = null;
   for (const point of row.points) {
-    if (
-      !point ||
-      !Number.isFinite(point.latitude) ||
-      !Number.isFinite(point.longitude)
-    ) {
+    if (!Number.isFinite(point?.latitude) || !Number.isFinite(point?.longitude)) {
       continue;
     }
-
-    const candidate = distanceKm(locationSortState.coords, point);
-    if (bestDistance === null || candidate < bestDistance) {
-      bestDistance = candidate;
+    const candidate = distanceKm(userLocation, point);
+    if (best === null || candidate < best) {
+      best = candidate;
     }
   }
-
-  return bestDistance;
+  return best;
 }
 
 function formatDistanceKm(value) {
   if (value === null || value === undefined) {
     return "-";
   }
-
-  if (value < 1) {
-    return `${Math.round(value * 1000)} μ`;
-  }
-
-  return `${value.toFixed(1)} χλμ`;
+  return value < 1 ? `${Math.round(value * 1000)} μ` : `${value.toFixed(1)} χλμ`;
 }
+
+// ---------- Form ----------
 
 function populateSelect(select, items, selectedValue, placeholder) {
   const selected = selectedValue === undefined || selectedValue === null ? "" : String(selectedValue);
   select.innerHTML = "";
 
-  if (placeholder) {
-    const placeholderOption = document.createElement("option");
-    placeholderOption.value = "";
-    placeholderOption.textContent = placeholder;
-    select.appendChild(placeholderOption);
-  }
+  const placeholderOption = document.createElement("option");
+  placeholderOption.value = "";
+  placeholderOption.textContent = placeholder;
+  select.appendChild(placeholderOption);
 
   for (const item of items) {
     const option = document.createElement("option");
     option.value = String(item.id);
     option.textContent = item.name;
-    option.selected = String(item.id) === selected;
     select.appendChild(option);
   }
 
-  if (!select.value && items.length && !placeholder) {
-    select.value = String(items[0].id);
-  }
+  select.value = items.some((item) => String(item.id) === selected) ? selected : "";
 }
 
-function renderForeaSummary() {
+function renderForeaChips() {
   if (!lookups.foreis.length) {
-    elements.foreaSummary.innerHTML = '<span class="chip">Δεν φορτώθηκαν φορείς.</span>';
-    setForeaHint("");
+    elements.foreaSummary.innerHTML = '<span class="hint">Οι φορείς φορτώνονται από το site.</span>';
     return;
-  }
-
-  if (!selectedForeaIds.size) {
-    setForeaHint("Επίλεξε τουλάχιστον έναν Φορέα Ραντεβού για να ξεκινήσει η αναζήτηση.", true);
-  } else {
-    setForeaHint(
-      `Πάτησε σε chip για προσθήκη ή αφαίρεση από την αναζήτηση. Επιλεγμένοι: ${selectedForeaIds.size}/${lookups.foreis.length}`
-    );
   }
 
   elements.foreaSummary.innerHTML = lookups.foreis
     .map((forea) => {
       const isSelected = selectedForeaIds.has(forea.id);
-      return `
-        <button
-          type="button"
-          class="chip chip-toggle ${isSelected ? "chip--active" : "chip--inactive"}"
-          data-forea-id="${escapeHtml(String(forea.id))}"
-          aria-pressed="${isSelected ? "true" : "false"}"
-          title="${isSelected ? "Αφαίρεση από την αναζήτηση" : "Προσθήκη στην αναζήτηση"}"
-        >
-          ${escapeHtml(forea.name)}
-        </button>
-      `;
+      return `<button type="button" class="chip ${isSelected ? "chip--active" : ""}" data-forea-id="${escapeHtml(
+        String(forea.id)
+      )}" aria-pressed="${isSelected}">${escapeHtml(forea.name)}</button>`;
     })
     .join("");
 }
 
-function normalizeSelectedForeaIds(candidateIds) {
+function setSelectedForeaIds(candidateIds) {
   const availableIds = new Set(lookups.foreis.map((forea) => forea.id));
   const ids = Array.isArray(candidateIds)
-    ? candidateIds
-        .map((value) => Number(value))
-        .filter((value) => Number.isFinite(value) && availableIds.has(value))
+    ? candidateIds.map(Number).filter((id) => availableIds.has(id))
     : [];
-
-  return ids.length ? ids : lookups.foreis.map((forea) => forea.id);
+  selectedForeaIds = new Set(ids.length ? ids : availableIds);
 }
 
-function setSelectedForeaIds(candidateIds) {
-  selectedForeaIds = new Set(normalizeSelectedForeaIds(candidateIds));
+function applyRangePreset(preset) {
+  const range = rangeForPreset(preset);
+  rangePreset = range ? preset : "custom";
+
+  if (range) {
+    elements.startDate.value = toInputDateTime(range[0]);
+    elements.endDate.value = toInputDateTime(range[1]);
+  }
+
+  for (const button of elements.rangePresets.querySelectorAll("[data-range]")) {
+    const isActive = button.dataset.range === rangePreset;
+    button.classList.toggle("is-active", isActive);
+    button.setAttribute("aria-pressed", String(isActive));
+  }
 }
 
 function fillForm(config) {
   const merged = { ...DEFAULT_CONFIG, ...config };
+
+  populateSelect(elements.specialitySelect, lookups.specialities, merged.specialityId, "Επίλεξε ειδικότητα");
+  populateSelect(elements.prefectureSelect, lookups.prefectures, merged.prefectureId, "Επίλεξε νομό");
   setSelectedForeaIds(merged.foreaIds);
-  populateSelect(elements.specialitySelect, lookups.specialities, merged.specialityId, "Επιλέξτε ειδικότητα");
-  populateSelect(elements.prefectureSelect, lookups.prefectures, merged.prefectureId, "Επιλέξτε νομό");
-  elements.startDate.value = merged.startDate;
-  elements.endDate.value = merged.endDate;
+  renderForeaChips();
+
+  // A saved preset is recalculated from today. Saved custom dates are kept
+  // only while they are still in the future.
+  const customStillValid =
+    merged.rangePreset === "custom" && new Date(merged.endDate).getTime() > Date.now();
+  if (customStillValid) {
+    elements.startDate.value = merged.startDate;
+    elements.endDate.value = merged.endDate;
+    applyRangePreset("custom");
+  } else {
+    applyRangePreset(rangeForPreset(merged.rangePreset) ? merged.rangePreset : DEFAULT_CONFIG.rangePreset);
+  }
+
   elements.delayMs.value = merged.delayMs;
+  elements.parallelRequests.value = merged.parallelRequests;
   elements.isCovid.checked = Boolean(merged.isCovid);
   elements.isAfternoon.checked = Boolean(merged.isAfternoon);
-  renderForeaSummary();
 }
 
 function readForm() {
+  const foreas = lookups.foreis.filter((forea) => selectedForeaIds.has(forea.id));
+
   return {
-    specialityId: Number(elements.specialitySelect.value),
-    prefectureId: Number(elements.prefectureSelect.value),
-    foreaIds: Array.from(selectedForeaIds),
+    specialityId: Number(elements.specialitySelect.value) || null,
+    prefectureId: Number(elements.prefectureSelect.value) || null,
+    foreaIds: foreas.map((forea) => forea.id),
+    foreas: foreas.map((forea) => ({ id: forea.id, name: forea.name })),
+    rangePreset,
     startDate: elements.startDate.value,
     endDate: elements.endDate.value,
-    delayMs: Number(elements.delayMs.value || 0),
+    delayMs: Math.max(0, Number(elements.delayMs.value) || 0),
+    parallelRequests: Math.min(6, Math.max(1, Number(elements.parallelRequests.value) || 4)),
     isCovid: elements.isCovid.checked,
     isAfternoon: elements.isAfternoon.checked
   };
 }
 
-function normalizeTimeGroupsFromState(state) {
-  if (Array.isArray(state?.summary?.timeGroups)) {
+function validateConfig(config) {
+  if (!config.specialityId) {
+    return "Επίλεξε ειδικότητα.";
+  }
+  if (!config.prefectureId) {
+    return "Επίλεξε νομό.";
+  }
+  if (!config.foreaIds.length) {
+    return "Επίλεξε τουλάχιστον έναν φορέα ραντεβού.";
+  }
+
+  const start = new Date(config.startDate).getTime();
+  const end = new Date(config.endDate).getTime();
+  if (!Number.isFinite(start) || !Number.isFinite(end)) {
+    return "Συμπλήρωσε τις ημερομηνίες «Από» και «Έως».";
+  }
+  if (end <= start) {
+    return "Η ημερομηνία «Έως» πρέπει να είναι μετά την «Από».";
+  }
+  return "";
+}
+
+// ---------- Results ----------
+
+function timeGroupsOf(state) {
+  if (Array.isArray(state.summary?.timeGroups)) {
     return state.summary.timeGroups;
   }
 
   const groups = new Set();
-  for (const row of state?.results || []) {
+  for (const row of state.results || []) {
     for (const groupName of row.groupNames || []) {
       groups.add(groupName);
     }
   }
-
   return Array.from(groups).sort((left, right) => left.localeCompare(right, "el"));
 }
 
-function populateGroupNameSelect(timeGroups) {
-  const selected = elements.groupNameSelect.value || "";
+function renderGroupFilter() {
+  const groups = timeGroupsOf(currentState);
+  const key = groups.join("\u0000");
+  if (key === renderedGroupsKey) {
+    return;
+  }
+  renderedGroupsKey = key;
+
+  const selected = elements.groupNameSelect.value;
   elements.groupNameSelect.innerHTML = "";
-
-  const allOption = document.createElement("option");
-  allOption.value = "";
-  allOption.textContent = "Όλα";
-  elements.groupNameSelect.appendChild(allOption);
-
-  for (const groupName of timeGroups) {
+  for (const [value, label] of [["", "Όλες"], ...groups.map((group) => [group, group])]) {
     const option = document.createElement("option");
-    option.value = groupName;
-    option.textContent = groupName;
+    option.value = value;
+    option.textContent = label;
     elements.groupNameSelect.appendChild(option);
   }
-
-  elements.groupNameSelect.disabled = !timeGroups.length;
-  elements.groupNameSelect.value = timeGroups.includes(selected) ? selected : "";
+  elements.groupNameSelect.disabled = !groups.length;
+  elements.groupNameSelect.value = groups.includes(selected) ? selected : "";
 }
 
-function filteredResults() {
+function byCityName(left, right) {
+  return left.cityName.localeCompare(right.cityName, "el");
+}
+
+// Sorts by a value that may be missing; rows without it go last.
+function byOptional(pick) {
+  return (left, right) => {
+    const a = pick(left);
+    const b = pick(right);
+    if (a === null && b === null) {
+      return byCityName(left, right);
+    }
+    if (a === null) {
+      return 1;
+    }
+    if (b === null) {
+      return -1;
+    }
+    return a < b ? -1 : a > b ? 1 : byCityName(left, right);
+  };
+}
+
+function visibleRows() {
   const groupName = elements.groupNameSelect.value;
-  const rows = Array.isArray(currentState?.results) ? currentState.results : [];
+  const rows = (currentState.results || [])
+    .filter((row) => !groupName || (row.groupNames || []).includes(groupName))
+    .map((row) => ({ ...row, distanceKm: rowDistanceKm(row) }));
 
-  const filtered = groupName
-    ? rows.filter((row) => Array.isArray(row.groupNames) && row.groupNames.includes(groupName))
-    : rows.slice();
-
-  const decorated = filtered.map((row) => ({
-    ...row,
-    distanceKm: getRowDistanceKm(row)
-  }));
-
-  if (locationSortState.enabled && locationSortState.coords) {
-    decorated.sort((left, right) => {
-      if (left.distanceKm === null && right.distanceKm === null) {
-        return left.cityName.localeCompare(right.cityName, "el");
-      }
-      if (left.distanceKm === null) {
-        return 1;
-      }
-      if (right.distanceKm === null) {
-        return -1;
-      }
-      if (left.distanceKm !== right.distanceKm) {
-        return left.distanceKm - right.distanceKm;
-      }
-      return left.cityName.localeCompare(right.cityName, "el");
-    });
+  const sortBy = elements.sortSelect.value;
+  if (sortBy === "date") {
+    rows.sort(byOptional((row) => row.firstAvailable || null));
+  } else if (sortBy === "distance" && userLocation) {
+    rows.sort(byOptional((row) => row.distanceKm));
+  } else {
+    rows.sort(byCityName);
   }
-
-  return decorated;
+  return rows;
 }
 
-function renderResults(rows) {
-  elements.resultsCount.textContent = `${rows.length} πόλεις`;
+function emptyResultsText() {
+  if ((currentState.results || []).length) {
+    return "Καμία πόλη δεν ταιριάζει με την επιλεγμένη ομάδα ωρών.";
+  }
+  if (isRunning()) {
+    return "Η σάρωση τρέχει. Οι πόλεις εμφανίζονται εδώ μόλις βρεθούν.";
+  }
+  if (currentState.status === "done") {
+    return "Δεν βρέθηκαν πόλεις με ελεύθερα ραντεβού.";
+  }
+  return "Δεν έχει γίνει σάρωση ακόμα.";
+}
+
+function renderResults(force = false) {
+  const results = currentState.results || [];
+  const key = [
+    currentState.requestId,
+    currentState.status,
+    results.length,
+    elements.groupNameSelect.value,
+    elements.sortSelect.value,
+    userLocation ? `${userLocation.latitude},${userLocation.longitude}` : ""
+  ].join("|");
+
+  if (!force && key === renderedResultsKey) {
+    return;
+  }
+  renderedResultsKey = key;
+
+  const rows = visibleRows();
+  elements.resultsCount.textContent = results.length ? `(${rows.length})` : "";
+  elements.exportButton.disabled = !rows.length;
+  elements.resultsTable.classList.toggle("has-distance", Boolean(userLocation));
 
   if (!rows.length) {
-    elements.resultsBody.innerHTML = '<tr><td colspan="6" class="empty">Δεν βρέθηκαν πόλεις για το τρέχον φίλτρο.</td></tr>';
+    elements.resultsBody.innerHTML = `<tr><td colspan="6" class="empty">${escapeHtml(
+      emptyResultsText()
+    )}</td></tr>`;
     return;
   }
 
   elements.resultsBody.innerHTML = rows
-    .map((row) => {
-      const groupNames = Array.isArray(row.groupNames) && row.groupNames.length
-        ? row.groupNames.join(", ")
-        : "-";
-      const foreaNames = Array.isArray(row.foreas) && row.foreas.length
-        ? row.foreas.map((forea) => forea.foreaName).join(", ")
-        : "-";
-
-      return `
+    .map(
+      (row) => `
         <tr>
-          <td>${escapeHtml(row.cityName || "")}</td>
-          <td>${escapeHtml(formatDistanceKm(row.distanceKm))}</td>
-          <td>${escapeHtml(String(row.cityId ?? ""))}</td>
-          <td>${escapeHtml(groupNames)}</td>
-          <td>${escapeHtml(foreaNames)}</td>
-          <td>${escapeHtml(String(row.providerMatches ?? 0))}</td>
-        </tr>
-      `;
-    })
+          <td><strong>${escapeHtml(row.cityName || "")}</strong></td>
+          <td>${escapeHtml(row.firstAvailable ? formatDay(row.firstAvailable, true) : "-")}</td>
+          <td class="col-distance">${escapeHtml(formatDistanceKm(row.distanceKm))}</td>
+          <td>${escapeHtml((row.groupNames || []).join(", ") || "-")}</td>
+          <td>${escapeHtml((row.foreas || []).map((forea) => forea.foreaName).join(", ") || "-")}</td>
+          <td class="col-number">${escapeHtml(String(row.providerMatches ?? 0))}</td>
+        </tr>`
+    )
     .join("");
 }
 
-function renderState(state) {
-  currentState = state || {
-    status: "idle",
-    results: []
-  };
+// ---------- Status ----------
 
-  elements.statusText.textContent = statusLabel(currentState.status);
-
-  if (currentState.progress) {
-    const { current, total, label } = currentState.progress;
-    elements.progressText.textContent = label || `${current}/${total}`;
-  } else {
-    elements.progressText.textContent = "-";
+function failureWarning(summary) {
+  const { searches = 0, providers = 0, cities = [], reasons = {} } = summary?.failures || {};
+  if (!searches && !providers) {
+    return "";
   }
 
-  if (currentState.summary) {
-    const { citiesWithResults, totalCities, providerMatches, timeGroups } = currentState.summary;
-    elements.summaryText.textContent = `${citiesWithResults}/${totalCities} πόλεις, ${providerMatches} ευρήματα, ${(timeGroups || []).length} groupName`;
-  } else {
-    elements.summaryText.textContent = "-";
+  const counts = [];
+  if (searches) {
+    counts.push(`αναζητήσεις φορέων: ${searches}`);
+  }
+  if (providers) {
+    counts.push(`έλεγχοι παρόχων: ${providers}`);
   }
 
-  if (currentState.error) {
-    setMessage(currentState.error, true);
-  } else {
-    setMessage(currentState.message || "");
-  }
+  const reasonText = Object.entries(reasons)
+    .map(([reason, count]) => `${reason} ×${count}`)
+    .join(", ");
+  const cityText =
+    cities.slice(0, 10).join(", ") + (cities.length > 10 ? ` και ${cities.length - 10} ακόμα` : "");
 
-  const isRunning =
-    currentState.status === "starting" ||
-    currentState.status === "running" ||
-    currentState.status === "cancelling";
-
-  elements.runButton.disabled = isRunning || !currentTab || !selectedForeaIds.size;
-  elements.cancelButton.disabled = !isRunning;
-  elements.exportButton.disabled = !filteredResults().length;
-
-  renderForeaSummary();
-  renderLocationControls();
-  populateGroupNameSelect(normalizeTimeGroupsFromState(currentState));
-  renderResults(filteredResults());
+  return `Τα αποτελέσματα ίσως είναι ελλιπή. Απέτυχαν ${counts.join(", ")} (${reasonText}). Πόλεις που επηρεάστηκαν: ${cityText}. Δοκίμασε ξανά με λιγότερες παράλληλες κλήσεις ή μεγαλύτερη παύση.`;
 }
 
-function renderLocationControls() {
-  const hasResults = Array.isArray(currentState?.results) && currentState.results.length > 0;
-  elements.locationSortButton.disabled = locationSortState.loading || !hasResults;
-  elements.locationSortButton.classList.toggle("button-active", locationSortState.enabled);
+function doneMessage(state) {
+  const { summary, config, startedAt, finishedAt } = state;
+  const duration = formatDuration(startedAt, finishedAt);
+  // The duration text already ends with a full stop ("δευτ.").
+  const suffix = duration ? ` Διάρκεια: ${duration}` : "";
 
-  if (locationSortState.loading) {
-    elements.locationSortButton.textContent = "Εντοπισμός...";
-  } else if (locationSortState.enabled) {
-    elements.locationSortButton.textContent = "Κανονική ταξινόμηση";
+  if (!summary) {
+    return `Η σάρωση ολοκληρώθηκε.${suffix}`;
+  }
+
+  if (summary.citiesWithResults > 0) {
+    return `Βρέθηκαν ραντεβού σε ${summary.citiesWithResults} από ${plural(
+      summary.totalCities,
+      "πόλη",
+      "πόλεις"
+    )}, σε ${plural(summary.providerMatches, "πάροχο", "παρόχους")}.${suffix}`;
+  }
+
+  let text = `Δεν βρέθηκαν ελεύθερα ραντεβού σε καμία από τις ${summary.totalCities} πόλεις`;
+  if (config?.startDate && config?.endDate) {
+    text += ` από ${formatDay(config.startDate)} έως ${formatDay(config.endDate)}`;
+    const days = (new Date(config.endDate) - new Date(config.startDate)) / DAY_MS;
+    if (days < 7) {
+      text += `. Το διάστημα είναι μικρό (${plural(Math.max(1, Math.round(days)), "ημέρα", "ημέρες")}): δοκίμασε μεγαλύτερο`;
+    }
+  }
+  return `${text}.${suffix}`;
+}
+
+function renderProgress() {
+  const running = isRunning();
+  elements.progressPanel.hidden = !running;
+  if (!running) {
+    return;
+  }
+
+  const progress = currentState.progress;
+  if (!progress) {
+    elements.progressBar.removeAttribute("value");
+    elements.progressTitle.textContent = "Η σάρωση ξεκινά";
+    elements.progressText.textContent = "";
+    return;
+  }
+
+  elements.progressBar.max = progress.total || 1;
+  elements.progressBar.value = progress.current || 0;
+  elements.progressTitle.textContent =
+    currentState.status === "cancelling"
+      ? "Ακύρωση σε εξέλιξη"
+      : `Πόλεις ${progress.citiesDone ?? 0} από ${progress.citiesTotal ?? "?"}`;
+  elements.progressText.textContent = [
+    `${plural(progress.providersChecked ?? 0, "πάροχος ελέγχθηκε", "πάροχοι ελέγχθηκαν")}`,
+    `${plural(progress.citiesWithResults ?? 0, "πόλη", "πόλεις")} με ραντεβού`,
+    progress.label ? `τελευταίο: ${progress.label}` : ""
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function renderDuration() {
+  elements.durationText.textContent = isRunning()
+    ? formatDuration(currentState.startedAt, new Date().toISOString())
+    : "";
+}
+
+function syncDurationTimer() {
+  if (isRunning() && !durationTimer) {
+    durationTimer = window.setInterval(renderDuration, 1000);
+  } else if (!isRunning() && durationTimer) {
+    window.clearInterval(durationTimer);
+    durationTimer = null;
+  }
+  renderDuration();
+}
+
+function renderStatus() {
+  const { status } = currentState;
+  const running = isRunning();
+
+  elements.statusPill.textContent = STATUS_LABELS[status] || STATUS_LABELS.idle;
+  elements.statusPill.className = `pill pill--${STATUS_LABELS[status] ? status : "idle"}`;
+
+  elements.formFields.disabled = running;
+  elements.runButton.hidden = running;
+  elements.runButton.disabled = !isSiteTab(currentTab) || !lookups.specialities.length;
+  elements.cancelButton.hidden = !running;
+  elements.cancelButton.disabled = status === "cancelling";
+
+  renderProgress();
+  syncDurationTimer();
+
+  if (status === "error") {
+    showBanner(
+      elements.messageText,
+      [currentState.message, currentState.error].filter(Boolean).join(" "),
+      "error"
+    );
+  } else if (status === "done") {
+    const found = currentState.summary?.citiesWithResults > 0;
+    showBanner(elements.messageText, doneMessage(currentState), found ? "success" : "info");
+  } else if (status === "cancelled") {
+    showBanner(elements.messageText, currentState.message || "Η σάρωση ακυρώθηκε.", "info");
   } else {
-    elements.locationSortButton.textContent = "Ταξινόμηση κοντά μου";
+    showBanner(elements.messageText, "");
   }
 
-  if (locationSortState.enabled && locationSortState.coords) {
-    const accuracy = Number.isFinite(locationSortState.accuracy)
-      ? `Ακρίβεια ~${Math.round(locationSortState.accuracy)} μ`
-      : "Η τοποθεσία μου είναι ενεργή";
-    elements.locationStatus.textContent = accuracy;
-  } else {
-    elements.locationStatus.textContent = "";
-  }
+  showBanner(elements.warningText, status === "done" ? failureWarning(currentState.summary) : "");
 }
 
-function toCsv(rows) {
-  const header = ["cityName", "distanceKm", "cityId", "groupNames", "foreas", "providerMatches"];
-  const lines = [header.join(",")];
-
-  for (const row of rows) {
-    const values = [
-      row.cityName || "",
-      row.distanceKm ?? "",
-      row.cityId ?? "",
-      Array.isArray(row.groupNames) ? row.groupNames.join(" | ") : "",
-      Array.isArray(row.foreas) ? row.foreas.map((forea) => forea.foreaName).join(" | ") : "",
-      row.providerMatches ?? 0
-    ].map((value) => `"${String(value).replaceAll('"', '""')}"`);
-
-    lines.push(values.join(","));
-  }
-
-  return lines.join("\r\n");
+function render() {
+  renderStatus();
+  renderGroupFilter();
+  renderResults();
 }
 
-async function getActiveTab() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  return tab || null;
+function renderNotice(text) {
+  elements.notice.hidden = !text;
+  elements.noticeText.textContent = text || "";
+  elements.openSiteButton.hidden = isEmbedded || isSiteTab(currentTab);
 }
+
+// ---------- Talking to the page ----------
 
 async function sendBridgeRequest(command, payload, timeoutMs = 30000) {
-  if (!currentTab?.id) {
-    return { ok: false, error: "Δεν βρέθηκε ενεργή καρτέλα." };
+  if (!isSiteTab(currentTab)) {
+    return { ok: false, error: "Η ενεργή καρτέλα δεν είναι η σελίδα ραντεβού." };
   }
 
-  return chrome.tabs.sendMessage(currentTab.id, {
-    type: "FD_BRIDGE_REQUEST",
-    command,
-    payload,
-    timeoutMs
-  });
+  try {
+    return await chrome.tabs.sendMessage(currentTab.id, {
+      type: "FD_BRIDGE_REQUEST",
+      command,
+      payload,
+      timeoutMs
+    });
+  } catch {
+    return { ok: false, error: "Η σελίδα δεν απαντά. Ανανέωσέ τη και δοκίμασε ξανά." };
+  }
 }
 
-async function loadLookups() {
-  if (!currentTab?.id || !currentTab.url?.startsWith("https://www.finddoctors.gov.gr/p-appointment/")) {
-    setMessage("Άνοιξε πρώτα τη σελίδα ραντεβού στην ενεργή καρτέλα.", true);
-    elements.runButton.disabled = true;
+// The lists of specialities, provider types and prefectures rarely change, so
+// they are cached instead of being requested every time the popup opens.
+async function loadLookups(savedConfig) {
+  const stored = (await chrome.storage.local.get(LOOKUPS_KEY))[LOOKUPS_KEY];
+  const hasCache = Boolean(stored?.data?.specialities?.length);
+  const isFresh = hasCache && Date.now() - stored.savedAt < LOOKUPS_TTL_MS;
+
+  if (hasCache) {
+    lookups = stored.data;
+    fillForm(savedConfig);
+  }
+
+  if (!isSiteTab(currentTab)) {
+    renderNotice(
+      "Άνοιξε τη σελίδα ραντεβού του finddoctors.gov.gr και συνδέσου, για να ξεκινήσεις σάρωση."
+    );
+    return;
+  }
+
+  if (isFresh) {
     return;
   }
 
   const response = await sendBridgeRequest("bootstrap", null, 30000);
-  if (!response?.ok) {
-    setMessage(response?.error || "Δεν φορτώθηκαν τα δεδομένα επιλογών.", true);
+  if (!response?.ok || !response.result?.specialities?.length) {
+    if (!hasCache) {
+      renderNotice(
+        `Δεν φορτώθηκαν οι λίστες από το site (${
+          response?.error || "κενή απάντηση"
+        }). Βεβαιώσου ότι έχεις συνδεθεί και ανανέωσε τη σελίδα.`
+      );
+    }
     return;
   }
 
-  lookups = response.result || {
-    specialities: [],
-    foreis: [],
-    prefectures: []
-  };
-
-  const stored = await chrome.storage.local.get("fdCitySweepConfig");
-  const nextConfig = {
-    ...DEFAULT_CONFIG,
-    ...(currentState?.config || {}),
-    ...(stored.fdCitySweepConfig || {})
-  };
-
-  fillForm(nextConfig);
-  renderState(currentState);
+  // Keep whatever the user picked while the lists were loading.
+  const picked = hasCache ? readForm() : savedConfig;
+  lookups = response.result;
+  await chrome.storage.local.set({ [LOOKUPS_KEY]: { savedAt: Date.now(), data: lookups } });
+  fillForm(picked);
 }
 
-async function runSweep() {
-  if (!currentTab?.id || !currentTab.url?.startsWith("https://www.finddoctors.gov.gr/p-appointment/")) {
-    setMessage("Άνοιξε πρώτα τη σελίδα ραντεβού στην ενεργή καρτέλα.", true);
+async function runSweep(event) {
+  event.preventDefault();
+
+  const config = readForm();
+  const problem = validateConfig(config);
+  elements.formError.textContent = problem;
+  if (problem || !isSiteTab(currentTab)) {
     return;
   }
 
-  const config = readForm();
-  await chrome.storage.local.set({ fdCitySweepConfig: config });
+  await chrome.storage.local.set({ [CONFIG_KEY]: config });
 
   const response = await chrome.runtime.sendMessage({
     type: "FD_START_SCAN",
@@ -534,87 +702,88 @@ async function runSweep() {
     config
   });
 
-  if (!response?.ok) {
-    renderState({
-      ...(currentState || {}),
+  if (!response?.ok && currentState.status !== "error") {
+    currentState = {
+      ...currentState,
       status: "error",
-      error: response?.error || "Δεν ήταν δυνατή η εκκίνηση της αναζήτησης."
-    });
+      message: "Δεν ήταν δυνατή η εκκίνηση της σάρωσης.",
+      error: response?.error || ""
+    };
+    render();
   }
 }
 
 async function cancelSweep() {
+  elements.cancelButton.disabled = true;
   const response = await chrome.runtime.sendMessage({ type: "FD_CANCEL_SCAN" });
   if (!response?.ok) {
-    renderState({
-      ...(currentState || {}),
-      status: "error",
-      error: response?.error || "Δεν ήταν δυνατή η ακύρωση της αναζήτησης."
-    });
+    elements.formError.textContent = response?.error || "Δεν ήταν δυνατή η ακύρωση.";
+    renderStatus();
   }
 }
 
-function applyNextWeekOnlyPreset() {
-  const now = new Date();
-  elements.startDate.value = toInputDateTime(startOfNextWeek(now));
-  elements.endDate.value = toInputDateTime(endOfNextWeek(now));
-}
+async function changeSort() {
+  elements.locationStatus.textContent = "";
 
-function applyNextTwoWeeksPreset() {
-  const now = new Date();
-  elements.startDate.value = toInputDateTime(startOfNextWeek(now));
-  elements.endDate.value = toInputDateTime(endOfNextTwoWeeks(now));
-}
+  if (elements.sortSelect.value === "distance" && !userLocation) {
+    elements.sortSelect.disabled = true;
+    elements.locationStatus.textContent = "Εντοπισμός τοποθεσίας...";
 
-async function toggleLocationSort() {
-  if (locationSortState.enabled) {
-    locationSortState.enabled = false;
-    renderState(currentState);
-    return;
-  }
-
-  if (locationSortState.coords) {
-    locationSortState.enabled = true;
-    renderState(currentState);
-    return;
-  }
-
-  locationSortState.loading = true;
-  renderLocationControls();
-
-  try {
     const response = await sendBridgeRequest("getCurrentLocation", null, 15000);
-    if (!response?.ok) {
-      throw new Error(response?.error || "Δεν ήταν δυνατός ο εντοπισμός τοποθεσίας.");
-    }
+    elements.sortSelect.disabled = false;
 
-    locationSortState = {
-      enabled: true,
-      loading: false,
-      coords: {
+    if (response?.ok) {
+      userLocation = {
         latitude: Number(response.result.latitude),
         longitude: Number(response.result.longitude)
-      },
-      accuracy: Number(response.result.accuracy)
-    };
-  } catch (error) {
-    locationSortState.loading = false;
-    locationSortState.enabled = false;
-    setMessage(error.message || String(error), true);
+      };
+      const accuracy = Number(response.result.accuracy);
+      elements.locationStatus.textContent = Number.isFinite(accuracy)
+        ? `Η απόσταση μετριέται από τη θέση σου (ακρίβεια περίπου ${Math.round(accuracy)} μ) ως τον κοντινότερο πάροχο με ραντεβού.`
+        : "";
+    } else {
+      elements.sortSelect.value = "city";
+      elements.locationStatus.textContent =
+        response?.error || "Δεν ήταν δυνατός ο εντοπισμός τοποθεσίας.";
+    }
   }
 
-  renderState(currentState);
+  renderResults(true);
+}
+
+function toCsv(rows) {
+  const header = [
+    "cityName",
+    "firstAvailable",
+    "distanceKm",
+    "cityId",
+    "groupNames",
+    "foreas",
+    "providerMatches"
+  ];
+  const lines = rows.map((row) => [
+    row.cityName || "",
+    row.firstAvailable ? formatDay(row.firstAvailable) : "",
+    row.distanceKm === null || row.distanceKm === undefined ? "" : row.distanceKm.toFixed(2),
+    row.cityId ?? "",
+    (row.groupNames || []).join(" | "),
+    (row.foreas || []).map((forea) => forea.foreaName).join(" | "),
+    row.providerMatches ?? 0
+  ]);
+
+  return [header, ...lines]
+    .map((values) => values.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(","))
+    .join("\r\n");
 }
 
 function exportCsv() {
-  const rows = filteredResults();
+  const rows = visibleRows();
   if (!rows.length) {
     return;
   }
 
-  const blob = new Blob([toCsv(rows)], {
-    type: "text/csv;charset=utf-8"
-  });
+  // The byte order mark makes Excel read the Greek text as UTF-8.
+  const blob = new Blob(["\ufeff", toCsv(rows)], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -623,36 +792,42 @@ function exportCsv() {
   URL.revokeObjectURL(url);
 }
 
-async function bootstrap() {
-  const stateResponse = await chrome.runtime.sendMessage({ type: "FD_GET_STATE" });
-  if (stateResponse?.ok) {
-    currentState = stateResponse.state;
-  }
-
-  renderState(currentState);
-  currentTab = await getActiveTab();
-  await loadLookups();
-}
+// ---------- Start ----------
 
 chrome.runtime.onMessage.addListener((message) => {
-  if (message?.type === "FD_STATE_UPDATE") {
-    renderState(message.state);
+  if (message?.type === "FD_STATE_UPDATE" && message.state) {
+    currentState = message.state;
+    render();
+  } else if (
+    message?.type === "FD_PROGRESS_UPDATE" &&
+    message.requestId === currentState.requestId
+  ) {
+    // Progress arrives several times a second, so only the progress area is redrawn.
+    currentState = { ...currentState, status: message.status, progress: message.progress };
+    renderStatus();
   }
 });
 
-elements.runButton.addEventListener("click", runSweep);
+elements.searchForm.addEventListener("submit", runSweep);
 elements.cancelButton.addEventListener("click", cancelSweep);
 elements.exportButton.addEventListener("click", exportCsv);
-elements.nextWeekOnlyButton.addEventListener("click", applyNextWeekOnlyPreset);
-elements.nextTwoWeeksButton.addEventListener("click", applyNextTwoWeeksPreset);
-elements.locationSortButton.addEventListener("click", toggleLocationSort);
-elements.foreaSummary.addEventListener("click", (event) => {
-  const target = event.target.closest("[data-forea-id]");
-  if (!target) {
-    return;
-  }
+elements.sortSelect.addEventListener("change", changeSort);
+elements.groupNameSelect.addEventListener("change", () => renderResults());
+elements.openSiteButton.addEventListener("click", () => chrome.tabs.create({ url: SITE_URL }));
 
-  const foreaId = Number(target.getAttribute("data-forea-id"));
+elements.rangePresets.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-range]");
+  if (button) {
+    applyRangePreset(button.dataset.range);
+  }
+});
+
+for (const input of [elements.startDate, elements.endDate]) {
+  input.addEventListener("input", () => applyRangePreset("custom"));
+}
+
+elements.foreaSummary.addEventListener("click", (event) => {
+  const foreaId = Number(event.target.closest("[data-forea-id]")?.dataset.foreaId);
   if (!Number.isFinite(foreaId)) {
     return;
   }
@@ -662,12 +837,26 @@ elements.foreaSummary.addEventListener("click", (event) => {
   } else {
     selectedForeaIds.add(foreaId);
   }
+  renderForeaChips();
+});
 
-  renderState(currentState);
-});
-elements.groupNameSelect.addEventListener("change", () => {
-  renderResults(filteredResults());
-  elements.exportButton.disabled = !filteredResults().length;
-});
+async function bootstrap() {
+  const [stateResponse, tabs, stored] = await Promise.all([
+    chrome.runtime.sendMessage({ type: "FD_GET_STATE" }).catch(() => null),
+    chrome.tabs.query({ active: true, currentWindow: true }),
+    chrome.storage.local.get(CONFIG_KEY)
+  ]);
+
+  if (stateResponse?.ok && stateResponse.state) {
+    currentState = stateResponse.state;
+  }
+  currentTab = tabs[0] || null;
+
+  fillForm(stored[CONFIG_KEY]);
+  render();
+
+  await loadLookups(stored[CONFIG_KEY]);
+  render();
+}
 
 bootstrap();

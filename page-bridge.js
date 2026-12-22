@@ -12,6 +12,8 @@
   const COMPLETE_EVENT = "fd-city-sweep-complete";
   const CANCELLED_EVENT = "fd-city-sweep-cancelled";
   const ERROR_EVENT = "fd-city-sweep-error";
+  const CITY_EVENT = "fd-city-sweep-city";
+  const PROGRESS_INTERVAL_MS = 200;
   const API_BASE = `${window.location.origin}/p-appointment/api/v1`;
   const DOCTOR_FOREAS = new Set([19, 20]);
 
@@ -33,6 +35,40 @@
 
   function sleep(ms) {
     return new Promise((resolve) => window.setTimeout(resolve, ms));
+  }
+
+  // Runs tasks with bounded concurrency. Urgent tasks jump the queue so a city
+  // whose providers are being checked finishes before new searches start.
+  function createLimiter(limit) {
+    let active = 0;
+    const urgent = [];
+    const normal = [];
+
+    function next() {
+      while (active < limit) {
+        const run = urgent.shift() || normal.shift();
+        if (!run) {
+          return;
+        }
+        active += 1;
+        run();
+      }
+    }
+
+    return function schedule(task, isUrgent) {
+      return new Promise((resolve, reject) => {
+        (isUrgent ? urgent : normal).push(() => {
+          Promise.resolve()
+            .then(task)
+            .then(resolve, reject)
+            .finally(() => {
+              active -= 1;
+              next();
+            });
+        });
+        next();
+      });
+    };
   }
 
   function toNumber(value) {
@@ -100,8 +136,7 @@
 
         return {
           id,
-          name,
-          raw: item
+          name
         };
       })
       .filter(Boolean)
@@ -128,8 +163,7 @@
 
         return {
           id,
-          name,
-          raw: item
+          name
         };
       })
       .filter(Boolean)
@@ -150,8 +184,7 @@
 
         return {
           id,
-          name,
-          raw: item
+          name
         };
       })
       .filter(Boolean)
@@ -172,8 +205,7 @@
 
         return {
           id,
-          name,
-          raw: item
+          name
         };
       })
       .filter(Boolean)
@@ -216,8 +248,7 @@
           foreaName: forea.name,
           cityId: city.id,
           cityName: city.name,
-          coordinate: extractCoordinate(item),
-          raw: item
+          coordinate: extractCoordinate(item)
         };
       })
       .filter(Boolean);
@@ -269,41 +300,50 @@
     }
 
     const controller = new AbortController();
-    scan.controller = controller;
+    if (!scan.controllers) {
+      scan.controllers = new Set();
+    }
+    scan.controllers.add(controller);
     return controller;
   }
 
   async function fetchJson(url, options, scan) {
     const controller = createAbortController(scan);
-    const response = await fetch(url, {
-      method: options?.method || "GET",
-      body: options?.body,
-      credentials: "include",
-      headers: {
-        authorization: "no-auth",
-        accept: "application/json",
-        ...(options?.body ? { "content-type": "application/json" } : {})
-      },
-      signal: controller?.signal
-    });
+    try {
+      const response = await fetch(url, {
+        method: options?.method || "GET",
+        body: options?.body,
+        credentials: "include",
+        headers: {
+          authorization: "no-auth",
+          accept: "application/json",
+          ...(options?.body ? { "content-type": "application/json" } : {})
+        },
+        signal: controller?.signal
+      });
 
-    const text = await response.text();
-    let data = null;
+      const text = await response.text();
+      let data = null;
 
-    if (text) {
-      try {
-        data = JSON.parse(text);
-      } catch {
-        data = text;
+      if (text) {
+        try {
+          data = JSON.parse(text);
+        } catch {
+          data = text;
+        }
       }
-    }
 
-    if (!response.ok) {
-      const detail = typeof data === "string" ? data.slice(0, 300) : JSON.stringify(data).slice(0, 300);
-      throw new Error(`${response.status} ${response.statusText}${detail ? ` - ${detail}` : ""}`);
-    }
+      if (!response.ok) {
+        const detail = typeof data === "string" ? data.slice(0, 300) : JSON.stringify(data).slice(0, 300);
+        const error = new Error(`${response.status} ${response.statusText}${detail ? ` - ${detail}` : ""}`);
+        error.status = response.status;
+        throw error;
+      }
 
-    return data;
+      return data;
+    } finally {
+      scan?.controllers?.delete(controller);
+    }
   }
 
   async function loadBootstrapLookups() {
@@ -321,8 +361,8 @@
     };
   }
 
-  async function loadCities(prefectureId) {
-    const requestState = { controller: null };
+  async function loadCities(prefectureId, scan) {
+    const requestState = scan || { controller: null };
     const citiesRaw = await fetchJson(
       `${API_BASE}/gen/getcity/${encodeURIComponent(prefectureId)}`,
       null,
@@ -372,7 +412,7 @@
     };
   }
 
-  async function fetchGroupNamesForProvider(searchCriteria, provider, scan) {
+  async function fetchAvailabilityForProvider(searchCriteria, provider, scan) {
     const slotCriteria = { ...searchCriteria };
 
     if (provider.kind === "doctor") {
@@ -381,264 +421,316 @@
       slotCriteria.hunit = provider.providerId;
     }
 
-    let firstAvailable;
-    try {
-      firstAvailable = await fetchJson(
-        `${API_BASE}/rv/firstavailableslot`,
-        {
-          method: "POST",
-          body: JSON.stringify(slotCriteria)
-        },
-        scan
-      );
-    } catch {
-      return [];
-    }
+    // Request errors propagate so the scan can report them instead of
+    // treating the provider as having no availability.
+    const firstAvailable = await fetchJson(
+      `${API_BASE}/rv/firstavailableslot`,
+      {
+        method: "POST",
+        body: JSON.stringify(slotCriteria)
+      },
+      scan
+    );
 
     if (!firstAvailable) {
-      return [];
+      return null;
     }
 
     const firstDate = new Date(firstAvailable);
     if (Number.isNaN(firstDate.getTime())) {
-      return [];
+      return null;
     }
 
     const currentStart = new Date(slotCriteria.startDate);
     const currentEnd = new Date(slotCriteria.endDate);
 
     if (firstDate > currentEnd) {
-      return [];
+      return null;
     }
 
     if (firstDate > currentStart) {
       slotCriteria.startDate = firstDate.toISOString();
     }
 
-    let slotsRaw;
-    try {
-      slotsRaw = await fetchJson(
-        `${API_BASE}/rv/getslotsinit`,
-        {
-          method: "POST",
-          body: JSON.stringify(slotCriteria)
-        },
-        scan
-      );
-    } catch {
-      return [];
+    const slotsRaw = await fetchJson(
+      `${API_BASE}/rv/getslotsinit`,
+      {
+        method: "POST",
+        body: JSON.stringify(slotCriteria)
+      },
+      scan
+    );
+
+    const groupNames = extractSlotGroupNames(slotsRaw);
+    if (!groupNames.length) {
+      return null;
     }
 
-    return extractSlotGroupNames(slotsRaw);
+    return {
+      groupNames,
+      firstAvailable: (firstDate > currentStart ? firstDate : currentStart).toISOString()
+    };
   }
 
-  function buildProgressLabel(city, forea, providerIndex, providerTotal) {
-    if (providerTotal > 0) {
-      return `Έλεγχος ${city.name} / ${forea.name} (${providerIndex}/${providerTotal})`;
+  function abortScan(scan) {
+    scan.cancelled = true;
+    for (const controller of scan.controllers || []) {
+      controller.abort();
+    }
+  }
+
+  // The popup already has the provider types, so it sends them along and the
+  // scan does not have to reload the lookups.
+  async function resolveForeas(config, scan) {
+    if (Array.isArray(config.foreas) && config.foreas.length) {
+      return config.foreas
+        .map((forea) => ({ id: toNumber(forea.id), name: String(forea.name || "") }))
+        .filter((forea) => forea.id !== null);
     }
 
-    return `Έλεγχος ${city.name} / ${forea.name}`;
+    const foreis = normalizeForeis(
+      await fetchJson(`${API_BASE}/gen/getHealthUnitTypes/`, null, scan)
+    );
+    return Array.isArray(config.foreaIds) && config.foreaIds.length
+      ? foreis.filter((forea) => config.foreaIds.includes(forea.id))
+      : foreis;
+  }
+
+  function sortedNames(values) {
+    return Array.from(values).sort((left, right) => left.localeCompare(right, "el"));
   }
 
   async function runScan(requestId, config) {
     if (activeScan) {
-      activeScan.cancelled = true;
-      activeScan.controller?.abort();
+      abortScan(activeScan);
     }
 
     const scan = {
       requestId,
       cancelled: false,
-      controller: null
+      controllers: new Set()
     };
     activeScan = scan;
 
     try {
-      const lookups = await loadBootstrapLookups();
-      const selectedForeas = lookups.foreis.filter((forea) =>
-        Array.isArray(config.foreaIds) && config.foreaIds.length
-          ? config.foreaIds.includes(forea.id)
-          : true
-      );
+      const [selectedForeas, cityLookup] = await Promise.all([
+        resolveForeas(config, scan),
+        loadCities(config.prefectureId, scan)
+      ]);
 
       if (!selectedForeas.length) {
         throw new Error("Δεν βρέθηκαν φορείς για αναζήτηση.");
       }
 
-      const cityLookup = await loadCities(config.prefectureId);
       const cities = cityLookup.cities;
-
       if (!cities.length) {
         throw new Error(`Δεν βρέθηκαν πόλεις για τον νομό ${config.prefectureId}.`);
       }
 
-      const progressTotal = cities.length * selectedForeas.length;
-      let progressCurrent = 0;
-      let matchedCities = 0;
-      const uniqueTimeGroups = new Set();
-      const results = [];
       const pauseMs = Math.max(0, Number(config.delayMs || 0));
+      const parallelRequests = Math.min(6, Math.max(1, Number(config.parallelRequests || 4)));
+      const schedule = createLimiter(parallelRequests);
+      const results = [];
+      const uniqueTimeGroups = new Set();
+      const failures = { searches: 0, providers: 0, cities: new Set(), reasons: {} };
+      const progress = {
+        current: 0,
+        total: cities.length * selectedForeas.length,
+        citiesDone: 0,
+        citiesTotal: cities.length,
+        citiesWithResults: 0,
+        providersChecked: 0,
+        providerMatches: 0,
+        label: ""
+      };
+      let lastProgressAt = 0;
 
-      for (const city of cities) {
-        if (scan.cancelled) {
-          emit(CANCELLED_EVENT, {
-            requestId,
-            message: "Η αναζήτηση ακυρώθηκε."
-          });
+      const recordFailure = (kind, city, error) => {
+        const reason = error?.status ? `HTTP ${error.status}` : "Σφάλμα δικτύου";
+        failures[kind] += 1;
+        failures.cities.add(city.name);
+        failures.reasons[reason] = (failures.reasons[reason] || 0) + 1;
+      };
+
+      const emitProgress = (force) => {
+        const now = Date.now();
+        if (!force && now - lastProgressAt < PROGRESS_INTERVAL_MS) {
           return;
         }
+        lastProgressAt = now;
+        emit(PROGRESS_EVENT, { requestId, progress: { ...progress } });
+      };
 
-        const cityGroupNames = new Set();
-        const cityForeaMatches = [];
-        const cityPointMap = new Map();
-        let cityProviderMatches = 0;
-
-        for (const forea of selectedForeas) {
+      // Every request to the site goes through the limiter, so the number of
+      // simultaneous requests never exceeds the configured limit.
+      const runLimited = (task, isUrgent) =>
+        schedule(async () => {
           if (scan.cancelled) {
-            emit(CANCELLED_EVENT, {
-              requestId,
-              message: "Η αναζήτηση ακυρώθηκε."
-            });
-            return;
+            return null;
           }
-
-          progressCurrent += 1;
-          let providers = [];
-          let searchCriteria = null;
-
           try {
-            const providerResponse = await fetchProvidersForCity(city, forea, config, scan);
-            providers = providerResponse.providers;
-            searchCriteria = providerResponse.searchCriteria;
-          } catch (error) {
-            emit(PROGRESS_EVENT, {
-              requestId,
-              progress: {
-                current: progressCurrent,
-                total: progressTotal,
-                cityId: city.id,
-                cityName: city.name,
-                foreaId: forea.id,
-                foreaName: forea.name,
-                label: `${buildProgressLabel(city, forea, 0, 0)} - ${error.message}`
-              }
-            });
-
-            if (pauseMs > 0) {
+            return await task();
+          } finally {
+            if (pauseMs > 0 && !scan.cancelled) {
               await sleep(pauseMs);
             }
-            continue;
           }
+        }, isUrgent);
 
-          const foreaGroupNames = new Set();
-          let foreaProviderMatches = 0;
+      const scanForea = async (city, forea, cityState) => {
+        let providers = [];
+        let searchCriteria = null;
 
-          for (let providerIndex = 0; providerIndex < providers.length; providerIndex += 1) {
+        try {
+          const response = await runLimited(
+            () => fetchProvidersForCity(city, forea, config, scan),
+            false
+          );
+          if (response) {
+            providers = response.providers;
+            searchCriteria = response.searchCriteria;
+          }
+        } catch (error) {
+          if (scan.cancelled) {
+            return;
+          }
+          recordFailure("searches", city, error);
+        }
+
+        const foreaGroupNames = new Set();
+        let foreaProviderMatches = 0;
+
+        await Promise.all(
+          providers.map(async (provider) => {
+            let availability = null;
+            try {
+              availability = await runLimited(
+                () => fetchAvailabilityForProvider(searchCriteria, provider, scan),
+                true
+              );
+            } catch (error) {
+              if (scan.cancelled) {
+                return;
+              }
+              recordFailure("providers", city, error);
+            }
+
             if (scan.cancelled) {
-              emit(CANCELLED_EVENT, {
-                requestId,
-                message: "Η αναζήτηση ακυρώθηκε."
-              });
               return;
             }
 
-            const provider = providers[providerIndex];
-            emit(PROGRESS_EVENT, {
-              requestId,
-              progress: {
-                current: progressCurrent,
-                total: progressTotal,
-                cityId: city.id,
-                cityName: city.name,
-                foreaId: forea.id,
-                foreaName: forea.name,
-                providerCurrent: providerIndex + 1,
-                providerTotal: providers.length,
-                label: buildProgressLabel(city, forea, providerIndex + 1, providers.length)
+            progress.providersChecked += 1;
+
+            if (availability) {
+              foreaProviderMatches += 1;
+              cityState.providerMatches += 1;
+              progress.providerMatches += 1;
+
+              if (
+                !cityState.firstAvailable ||
+                availability.firstAvailable < cityState.firstAvailable
+              ) {
+                cityState.firstAvailable = availability.firstAvailable;
               }
-            });
 
-            const groupNames = await fetchGroupNamesForProvider(searchCriteria, provider, scan);
-
-            if (!groupNames.length) {
-              if (pauseMs > 0) {
-                await sleep(pauseMs);
+              if (provider.coordinate) {
+                const { latitude, longitude } = provider.coordinate;
+                cityState.points.set(`${latitude},${longitude}`, { latitude, longitude });
               }
-              continue;
-            }
 
-            foreaProviderMatches += 1;
-            cityProviderMatches += 1;
-
-            if (provider.coordinate) {
-              const pointKey = `${provider.coordinate.latitude},${provider.coordinate.longitude}`;
-              if (!cityPointMap.has(pointKey)) {
-                cityPointMap.set(pointKey, {
-                  latitude: provider.coordinate.latitude,
-                  longitude: provider.coordinate.longitude
-                });
+              for (const groupName of availability.groupNames) {
+                foreaGroupNames.add(groupName);
+                cityState.groupNames.add(groupName);
+                uniqueTimeGroups.add(groupName);
               }
             }
 
-            for (const groupName of groupNames) {
-              foreaGroupNames.add(groupName);
-              cityGroupNames.add(groupName);
-              uniqueTimeGroups.add(groupName);
-            }
+            emitProgress(false);
+          })
+        );
 
-            if (pauseMs > 0) {
-              await sleep(pauseMs);
-            }
-          }
+        if (scan.cancelled) {
+          return;
+        }
 
-          if (foreaGroupNames.size > 0) {
-            cityForeaMatches.push({
-              foreaId: forea.id,
-              foreaName: forea.name,
-              providerMatches: foreaProviderMatches,
-              groupNames: Array.from(foreaGroupNames).sort((left, right) =>
-                left.localeCompare(right, "el")
-              )
-            });
-          }
-
-          emit(PROGRESS_EVENT, {
-            requestId,
-            progress: {
-              current: progressCurrent,
-              total: progressTotal,
-              cityId: city.id,
-              cityName: city.name,
-              foreaId: forea.id,
-              foreaName: forea.name,
-              label: `${city.name} / ${forea.name} - ${foreaGroupNames.size} groupName`
-            }
+        if (foreaGroupNames.size > 0) {
+          cityState.foreas.push({
+            foreaId: forea.id,
+            foreaName: forea.name,
+            providerMatches: foreaProviderMatches,
+            groupNames: sortedNames(foreaGroupNames)
           });
         }
 
-        if (cityGroupNames.size > 0) {
-          matchedCities += 1;
-          results.push({
+        progress.current += 1;
+        progress.label = `${city.name} / ${forea.name}`;
+        emitProgress(false);
+      };
+
+      const scanCity = async (city) => {
+        const cityState = {
+          groupNames: new Set(),
+          foreas: [],
+          points: new Map(),
+          providerMatches: 0,
+          firstAvailable: null
+        };
+
+        await Promise.all(selectedForeas.map((forea) => scanForea(city, forea, cityState)));
+
+        if (scan.cancelled) {
+          return;
+        }
+
+        progress.citiesDone += 1;
+
+        if (cityState.groupNames.size > 0) {
+          const row = {
             cityId: city.id,
             cityName: city.name,
-            providerMatches: cityProviderMatches,
-            groupNames: Array.from(cityGroupNames).sort((left, right) =>
-              left.localeCompare(right, "el")
-            ),
-            points: Array.from(cityPointMap.values()),
-            foreas: cityForeaMatches
-          });
+            providerMatches: cityState.providerMatches,
+            firstAvailable: cityState.firstAvailable,
+            groupNames: sortedNames(cityState.groupNames),
+            points: Array.from(cityState.points.values()),
+            foreas: cityState.foreas.sort((left, right) =>
+              left.foreaName.localeCompare(right.foreaName, "el")
+            )
+          };
+          results.push(row);
+          progress.citiesWithResults += 1;
+          // Send each city as soon as it is complete so the popup can show it.
+          emit(CITY_EVENT, { requestId, row });
         }
+
+        emitProgress(false);
+      };
+
+      await Promise.all(cities.map(scanCity));
+
+      if (scan.cancelled) {
+        emit(CANCELLED_EVENT, {
+          requestId,
+          message: "Η σάρωση ακυρώθηκε."
+        });
+        return;
       }
 
-      const sortedResults = results.sort((left, right) => left.cityName.localeCompare(right.cityName, "el"));
-      const timeGroups = Array.from(uniqueTimeGroups).sort((left, right) => left.localeCompare(right, "el"));
+      const sortedResults = results.sort((left, right) =>
+        left.cityName.localeCompare(right.cityName, "el")
+      );
       const summary = {
         totalCities: cities.length,
-        citiesWithResults: matchedCities,
+        citiesWithResults: sortedResults.length,
         totalForeas: selectedForeas.length,
-        providerMatches: sortedResults.reduce((sum, row) => sum + row.providerMatches, 0),
-        timeGroups,
+        providersChecked: progress.providersChecked,
+        providerMatches: progress.providerMatches,
+        timeGroups: sortedNames(uniqueTimeGroups),
+        failures: {
+          searches: failures.searches,
+          providers: failures.providers,
+          cities: Array.from(failures.cities),
+          reasons: failures.reasons
+        },
         generatedAt: new Date().toISOString()
       };
 
@@ -648,10 +740,14 @@
         results: sortedResults
       });
     } catch (error) {
-      if (scan.cancelled || error?.name === "AbortError") {
+      const wasCancelled = scan.cancelled || error?.name === "AbortError";
+      // Stop whatever is still queued or in flight.
+      abortScan(scan);
+
+      if (wasCancelled) {
         emit(CANCELLED_EVENT, {
           requestId,
-          message: "Η αναζήτηση ακυρώθηκε."
+          message: "Η σάρωση ακυρώθηκε."
         });
         return;
       }
@@ -732,14 +828,18 @@
             return;
           }
 
+          case "scanStatus": {
+            respond(requestId, true, { activeRequestId: activeScan?.requestId || null });
+            return;
+          }
+
           case "cancelScan": {
             const didCancel = Boolean(
               activeScan && activeScan.requestId === payload?.requestId
             );
 
             if (didCancel) {
-              activeScan.cancelled = true;
-              activeScan.controller?.abort();
+              abortScan(activeScan);
             }
 
             respond(requestId, true, { cancelled: didCancel });
