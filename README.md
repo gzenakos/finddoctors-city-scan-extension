@@ -4,21 +4,22 @@ This Chrome extension runs the availability scan from your live `finddoctors.gov
 
 ## What it does
 
-- Step 1: choose `Ειδικότητα`
-- Includes all `Φορείς Ραντεβού`
-- Step 2: choose `Νομός`
-- Scans availability from the live page session
-- Step 3: filters the available `Πόλη` list by discovered `groupName`
-- Exports the filtered city list to CSV
+- Choose a `Ειδικότητα`, a `Νομός`, the `Φορείς ραντεβού` to include and a date range
+- Scans every city of the prefecture from the live page session
+- Lists the cities that have free appointments, with the first available date, as soon as each city is checked
+- Filters the cities by `groupName` and sorts them by name, first available date or distance from you
+- Exports the list to CSV
+
+The full specification is in [docs/SPECIFICATIONS.md](docs/SPECIFICATIONS.md) (in Greek).
 
 ## Install
 
 1. Open Chrome and go to `chrome://extensions`
 2. Turn on **Developer mode**
 3. Click **Load unpacked**
-4. Select this folder:
+4. Select the folder of this repository
 
-   `D:\Projects\insurance-company-policies\tooling\finddoctors-city-scan-extension`
+If the Chrome Web Store version is also installed, disable one of the two so that only one runs.
 
 ## Use
 
@@ -27,17 +28,16 @@ This Chrome extension runs the availability scan from your live `finddoctors.gov
    `https://www.finddoctors.gov.gr/p-appointment/#/patients/search-appointment`
 
 2. From the main menu, click **Σάρωση Πόλεων**, or click the extension icon from any appointment page.
-3. Select the `Ειδικότητα`.
-4. Select the `Νομός`.
-5. Click **Φόρτωση GroupName και Πόλεων**.
-6. Wait for the scan to finish.
-7. Choose a `groupName` if you want to filter the city list.
-8. Click **Export CSV** if you want the current city list as a file.
+3. Select the `Ειδικότητα` and the `Νομός`.
+4. Check the date range. The default is the next 120 days.
+5. Click **Έναρξη σάρωσης**. Cities appear in the table while the scan runs.
+6. Filter by `groupName` or change the sorting if you want.
+7. Click **Εξαγωγή CSV** if you want the current list as a file.
 
 ## Notes
 
 - The scan runs from the page context inside your signed-in tab because direct external requests were returning `403`.
-- The popup stores the last config and last run state in extension storage.
-- `Pause ms` adds a delay between provider checks. Set it to `0` for faster scans.
-- `Παράλληλοι έλεγχοι` controls scan concurrency. The default `4` is faster while keeping request load bounded; use `1` for fully sequential scanning.
-- `groupName` is discovered from slot-calendar calls, so step 3 is based on the first available week found for each provider.
+- The last settings, the lookup lists and the last results are kept in extension storage.
+- `Παράλληλες κλήσεις` controls how many requests run at the same time (1 to 6, default 4). `Παύση μετά από κάθε κλήση` adds a delay after each request.
+- If the site rejects requests, the scan continues and warns at the end that the results may be incomplete. Lower the parallel requests or add a pause and run it again.
+- `groupName` is discovered from slot-calendar calls, so it is based on the first available week found for each provider.

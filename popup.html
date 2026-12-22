@@ -9,159 +9,134 @@
   <body>
     <main class="app">
       <header class="header">
-        <h1>FindDoctors Σάρωση Πόλεων</h1>
-        <p>Βρίσκει διαθέσιμες πόλεις από την ενεργή συνεδρία σου, με 3 βήματα και φίλτρο `groupName`.</p>
+        <div>
+          <h1>Σάρωση Πόλεων</h1>
+          <p>Δες σε ποιες πόλεις ενός νομού υπάρχουν ελεύθερα ραντεβού.</p>
+        </div>
+        <span id="statusPill" class="pill pill--idle">Αδράνεια</span>
       </header>
 
-      <section class="panel step-panel">
-        <div class="step-head">
-          <span class="step-badge">1</span>
-          <div>
-            <h2>Ειδικότητα</h2>
-            <p>Η αναζήτηση θα ελέγξει τους επιλεγμένους Φορείς Ραντεβού.</p>
-          </div>
-        </div>
+      <div id="notice" class="banner banner--info" hidden>
+        <span id="noticeText"></span>
+        <button id="openSiteButton" type="button">Άνοιγμα finddoctors.gov.gr</button>
+      </div>
 
-        <label>
-          <span>Ειδικότητα</span>
-          <select id="specialitySelect"></select>
-        </label>
-
-        <div class="summary-box">
-          <strong>Φορείς Ραντεβού</strong>
-          <div id="foreaSummary" class="chips"></div>
-          <div id="foreaHint" class="hint"></div>
-        </div>
-      </section>
-
-      <section class="panel step-panel">
-        <div class="step-head">
-          <span class="step-badge">2</span>
-          <div>
-            <h2>Νομός</h2>
-            <p>Επίλεξε τον νομό όπου θα ψάξουμε διαθέσιμες πόλεις.</p>
-          </div>
-        </div>
-
-        <label>
-          <span>Νομός</span>
-          <select id="prefectureSelect"></select>
-        </label>
-
-        <details class="advanced">
-          <summary>Προχωρημένες ρυθμίσεις</summary>
+      <form id="searchForm" class="panel" novalidate>
+        <fieldset id="formFields">
           <div class="grid">
             <label>
-              <span>Από</span>
-              <input id="startDate" type="datetime-local">
+              <span>Ειδικότητα</span>
+              <select id="specialitySelect"></select>
             </label>
             <label>
-              <span>Έως</span>
-              <input id="endDate" type="datetime-local">
-            </label>
-            <label>
-              <span>Καθυστέρηση ms</span>
-              <input id="delayMs" type="number" min="0" step="25">
-              <small class="field-help">
-                Αναμονή ανά πάροχο. 0 = μέγιστη ταχύτητα.
-              </small>
-            </label>
-            <label>
-              <span>Παράλληλοι έλεγχοι</span>
-              <input id="parallelRequests" type="number" min="1" max="6" step="1">
-              <small class="field-help">
-                Ταυτόχρονοι έλεγχοι παρόχων. Προτεινόμενο: 4.
-              </small>
+              <span>Νομός</span>
+              <select id="prefectureSelect"></select>
             </label>
           </div>
 
-          <div class="advanced-footer">
-            <div class="preset-actions">
-              <button id="nextWeekOnlyButton" type="button">Μόνο επόμενη εβδομάδα</button>
-              <button id="nextTwoWeeksButton" type="button">Επόμενες 2 εβδομάδες</button>
-            </div>
+          <div class="field">
+            <span class="field-label">Φορείς ραντεβού</span>
+            <div id="foreaSummary" class="chips" role="group" aria-label="Φορείς ραντεβού"></div>
+          </div>
 
+          <div class="field">
+            <span class="field-label">Διάστημα</span>
+            <div id="rangePresets" class="segmented" role="group" aria-label="Έτοιμα διαστήματα">
+              <button type="button" data-range="week">Μόνο επόμενη εβδομάδα</button>
+              <button type="button" data-range="twoWeeks">Επόμενες 2 εβδομάδες</button>
+              <button type="button" data-range="30">30 ημέρες</button>
+              <button type="button" data-range="120">120 ημέρες</button>
+            </div>
+            <div class="grid">
+              <label>
+                <span>Από</span>
+                <input id="startDate" type="datetime-local">
+              </label>
+              <label>
+                <span>Έως</span>
+                <input id="endDate" type="datetime-local">
+              </label>
+            </div>
+          </div>
+
+          <details class="advanced">
+            <summary>Περισσότερες ρυθμίσεις</summary>
             <div class="checks">
-              <label><input id="isCovid" type="checkbox"> COVID</label>
-              <label><input id="isAfternoon" type="checkbox"> Απογευματινά</label>
+              <label><input id="isAfternoon" type="checkbox"> Απογευματινά επί πληρωμή</label>
+              <label><input id="isCovid" type="checkbox"> Μόνο ιατρεία Covid-19</label>
             </div>
-          </div>
-        </details>
+            <div class="grid">
+              <label>
+                <span>Παράλληλες κλήσεις</span>
+                <input id="parallelRequests" type="number" min="1" max="6" step="1">
+                <small class="field-help">Από 1 έως 6. Περισσότερες σημαίνει ταχύτερη σάρωση.</small>
+              </label>
+              <label>
+                <span>Παύση μετά από κάθε κλήση (ms)</span>
+                <input id="delayMs" type="number" min="0" step="25">
+                <small class="field-help">Αύξησέ την αν το site αρχίσει να απορρίπτει κλήσεις.</small>
+              </label>
+            </div>
+          </details>
+        </fieldset>
+
+        <div id="formError" class="form-error" role="alert"></div>
 
         <div class="actions">
-          <button id="runButton" class="primary" type="button">Φόρτωση GroupName και Πόλεων</button>
-          <button id="cancelButton" type="button">Ακύρωση</button>
+          <button id="runButton" class="primary" type="submit">Έναρξη σάρωσης</button>
+          <button id="cancelButton" type="button" hidden>Ακύρωση</button>
         </div>
+      </form>
+
+      <section id="progressPanel" class="panel progress-panel" hidden>
+        <div class="progress-head">
+          <strong id="progressTitle">Η σάρωση ξεκινά</strong>
+          <span id="durationText"></span>
+        </div>
+        <progress id="progressBar" max="100" value="0"></progress>
+        <div id="progressText" class="hint"></div>
       </section>
 
-      <section class="panel step-panel">
-        <div class="step-head">
-          <span class="step-badge">3</span>
-          <div>
-            <h2>groupName και Πόλεις</h2>
-            <p>Φίλτραρε τις πόλεις με βάση το διαθέσιμο `groupName`.</p>
-          </div>
-        </div>
-
-        <label>
-          <span>groupName</span>
-          <select id="groupNameSelect" disabled>
-            <option value="">Όλα</option>
-          </select>
-        </label>
-
-        <div class="actions">
-          <button id="exportButton" type="button">Εξαγωγή CSV</button>
-        </div>
-      </section>
-
-      <section class="panel status-panel">
-        <div class="status-row">
-          <strong>Κατάσταση</strong>
-          <span id="statusText">Αδράνεια</span>
-        </div>
-        <div class="status-row">
-          <strong>Πρόοδος</strong>
-          <span id="progressText">-</span>
-        </div>
-        <div class="status-row">
-          <strong>Σύνοψη</strong>
-          <span id="summaryText">-</span>
-        </div>
-        <div class="status-row">
-          <strong>Διάρκεια</strong>
-          <span id="durationText">-</span>
-        </div>
-        <div id="messageText" class="message"></div>
-      </section>
+      <div id="messageText" class="banner" role="status" hidden></div>
+      <div id="warningText" class="banner banner--warning" role="alert" hidden></div>
 
       <section class="panel">
         <div class="results-head">
-          <h2>Διαθέσιμες Πόλεις</h2>
-          <div class="results-actions">
-            <span id="locationStatus" class="results-count"></span>
-            <span id="resultsCount" class="results-count">0 πόλεις</span>
-            <button id="locationSortButton" type="button">Ταξινόμηση κοντά μου</button>
-          </div>
+          <h2>Πόλεις με ραντεβού <span id="resultsCount" class="results-count"></span></h2>
+          <button id="exportButton" type="button">Εξαγωγή CSV</button>
         </div>
 
+        <div class="grid results-tools">
+          <label>
+            <span>Ομάδα ωρών (groupName)</span>
+            <select id="groupNameSelect" disabled>
+              <option value="">Όλες</option>
+            </select>
+          </label>
+          <label>
+            <span>Ταξινόμηση</span>
+            <select id="sortSelect">
+              <option value="city">Πόλη (Α-Ω)</option>
+              <option value="date">Πρώτη διαθέσιμη ημερομηνία</option>
+              <option value="distance">Απόσταση από εμένα</option>
+            </select>
+          </label>
+        </div>
+        <div id="locationStatus" class="hint"></div>
+
         <div class="table-wrap">
-          <table>
+          <table id="resultsTable">
             <thead>
               <tr>
                 <th>Πόλη</th>
-                <th>Απόσταση</th>
-                <th>ID</th>
-                <th>groupName</th>
+                <th>Πρώτη διαθέσιμη</th>
+                <th class="col-distance">Απόσταση</th>
+                <th>Ομάδα ωρών</th>
                 <th>Φορείς</th>
-                <th>Ευρήματα</th>
+                <th class="col-number">Πάροχοι</th>
               </tr>
             </thead>
-            <tbody id="resultsBody">
-              <tr>
-                <td colspan="6" class="empty">Δεν υπάρχουν αποτελέσματα ακόμα.</td>
-              </tr>
-            </tbody>
+            <tbody id="resultsBody"></tbody>
           </table>
         </div>
       </section>
@@ -169,4 +144,4 @@
 
     <script src="popup.js"></script>
   </body>
-  </html>
+</html>

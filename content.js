@@ -5,6 +5,7 @@ const PROGRESS_EVENT = "fd-city-sweep-progress";
 const COMPLETE_EVENT = "fd-city-sweep-complete";
 const CANCELLED_EVENT = "fd-city-sweep-cancelled";
 const ERROR_EVENT = "fd-city-sweep-error";
+const CITY_EVENT = "fd-city-sweep-city";
 const MAIN_MENU_HASH = "/patients/main-menu";
 const ACTION_ID = "fd-city-sweep-action";
 const MODAL_ID = "fd-city-sweep-modal";
@@ -240,14 +241,19 @@ function bridgeCommand(command, payload, timeoutMs = 30000) {
 
 function forwardEventToExtension(eventType, messageType) {
   window.addEventListener(eventType, (event) => {
-    chrome.runtime.sendMessage({
-      type: messageType,
-      ...event.detail
-    });
+    chrome.runtime
+      .sendMessage({
+        type: messageType,
+        ...event.detail
+      })
+      .catch(() => {
+        // The extension was reloaded or updated; this page keeps an old copy.
+      });
   });
 }
 
 forwardEventToExtension(PROGRESS_EVENT, "FD_SCAN_PROGRESS");
+forwardEventToExtension(CITY_EVENT, "FD_SCAN_CITY");
 forwardEventToExtension(COMPLETE_EVENT, "FD_SCAN_COMPLETE");
 forwardEventToExtension(CANCELLED_EVENT, "FD_SCAN_CANCELLED");
 forwardEventToExtension(ERROR_EVENT, "FD_SCAN_ERROR");
