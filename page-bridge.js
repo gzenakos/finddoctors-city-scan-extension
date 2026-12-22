@@ -212,7 +212,49 @@
       .sort((left, right) => left.name.localeCompare(right.name, "el"));
   }
 
-  function normalizeProviders(rawValue, mode, forea, city) {
+  function normalizeCityName(value) {
+    return String(value || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toUpperCase();
+  }
+
+  function createCityIndex(cities) {
+    const byId = new Map();
+    const byName = new Map();
+
+    for (const city of cities) {
+      byId.set(city.id, city);
+      const key = normalizeCityName(city.name);
+      if (key && !byName.has(key)) {
+        byName.set(key, city);
+      }
+    }
+
+    return { byId, byName };
+  }
+
+  // A prefecture-wide search returns providers from every city, so the city
+  // comes from the provider record: the id when it exists, otherwise the name.
+  function resolveProviderCity(item, mode, cityIndex) {
+    const idKeys = mode === "doctor" ? ["cityId", "cityID"] : ["citylnk", "cityId", "cityID"];
+    const nameKeys = mode === "doctor" ? ["cityName", "city"] : ["city", "cityName"];
+    const cityId = toNumber(getFirstValue(item, idKeys, null));
+
+    if (cityId !== null && cityIndex.byId.has(cityId)) {
+      return cityIndex.byId.get(cityId);
+    }
+
+    const cityName = normalizeCityName(getFirstValue(item, nameKeys, ""));
+    return (cityName && cityIndex.byName.get(cityName)) || null;
+  }
+
+  // Pass a city when the search was for that city. Pass a city index when the
+  // search covered the whole prefecture; providers without a known city get
+  // cityId null.
+  function normalizeProviders(rawValue, mode, forea, city, cityIndex) {
     return extractArray(rawValue)
       .map((item, index) => {
         const providerId =
@@ -239,6 +281,7 @@
                 )
               )
             : String(getFirstValue(item, ["name", "description"], `Μονάδα ${index + 1}`));
+        const providerCity = city || (cityIndex ? resolveProviderCity(item, mode, cityIndex) : null);
 
         return {
           providerId: String(providerId),
@@ -246,8 +289,8 @@
           kind: mode,
           foreaId: forea.id,
           foreaName: forea.name,
-          cityId: city.id,
-          cityName: city.name,
+          cityId: providerCity ? providerCity.id : null,
+          cityName: providerCity ? providerCity.name : "",
           coordinate: extractCoordinate(item)
         };
       })
@@ -392,8 +435,10 @@
     };
   }
 
-  async function fetchProvidersForCity(city, forea, config, scan) {
-    const searchCriteria = buildSearchCriteria(config, city.id, forea.id);
+  // With a city the search covers that city only. Without one (city null) it
+  // covers the whole prefecture in a single request.
+  async function fetchProviders(city, forea, config, scan, cityIndex) {
+    const searchCriteria = buildSearchCriteria(config, city ? city.id : null, forea.id);
     const mode = DOCTOR_FOREAS.has(forea.id) ? "doctor" : "hunit";
     const endpoint = mode === "doctor" ? "searchdoctors" : "searchhunits";
     const rawResult = await fetchJson(
@@ -408,7 +453,7 @@
     return {
       mode,
       searchCriteria,
-      providers: normalizeProviders(rawResult, mode, forea, city)
+      providers: normalizeProviders(rawResult, mode, forea, city, cityIndex)
     };
   }
 
@@ -530,25 +575,28 @@
       const pauseMs = Math.max(0, Number(config.delayMs || 0));
       const parallelRequests = Math.min(6, Math.max(1, Number(config.parallelRequests || 4)));
       const schedule = createLimiter(parallelRequests);
-      const results = [];
+      const cityIndex = createCityIndex(cities);
+      const cityStates = new Map();
       const uniqueTimeGroups = new Set();
       const failures = { searches: 0, providers: 0, cities: new Set(), reasons: {} };
+      // One step per search request and one per provider check. The total grows
+      // as searches return providers.
       const progress = {
         current: 0,
-        total: cities.length * selectedForeas.length,
-        citiesDone: 0,
+        total: selectedForeas.length,
         citiesTotal: cities.length,
         citiesWithResults: 0,
         providersChecked: 0,
+        providersTotal: 0,
         providerMatches: 0,
         label: ""
       };
       let lastProgressAt = 0;
 
-      const recordFailure = (kind, city, error) => {
+      const recordFailure = (kind, placeName, error) => {
         const reason = error?.status ? `HTTP ${error.status}` : "Σφάλμα δικτύου";
         failures[kind] += 1;
-        failures.cities.add(city.name);
+        failures.cities.add(placeName);
         failures.reasons[reason] = (failures.reasons[reason] || 0) + 1;
       };
 
@@ -577,28 +625,81 @@
           }
         }, isUrgent);
 
-      const scanForea = async (city, forea, cityState) => {
-        let providers = [];
-        let searchCriteria = null;
+      const cityStateFor = (city) => {
+        let cityState = cityStates.get(city.id);
+        if (!cityState) {
+          cityState = {
+            city,
+            groupNames: new Set(),
+            foreas: new Map(),
+            points: new Map(),
+            providerMatches: 0,
+            firstAvailable: null
+          };
+          cityStates.set(city.id, cityState);
+        }
+        return cityState;
+      };
 
-        try {
-          const response = await runLimited(
-            () => fetchProvidersForCity(city, forea, config, scan),
-            false
-          );
-          if (response) {
-            providers = response.providers;
-            searchCriteria = response.searchCriteria;
-          }
-        } catch (error) {
-          if (scan.cancelled) {
-            return;
-          }
-          recordFailure("searches", city, error);
+      const buildRow = (cityState) => ({
+        cityId: cityState.city.id,
+        cityName: cityState.city.name,
+        providerMatches: cityState.providerMatches,
+        firstAvailable: cityState.firstAvailable,
+        groupNames: sortedNames(cityState.groupNames),
+        points: Array.from(cityState.points.values()),
+        foreas: Array.from(cityState.foreas.entries())
+          .map(([foreaId, foreaState]) => ({
+            foreaId,
+            foreaName: foreaState.foreaName,
+            providerMatches: foreaState.providerMatches,
+            groupNames: sortedNames(foreaState.groupNames)
+          }))
+          .sort((left, right) => left.foreaName.localeCompare(right.foreaName, "el"))
+      });
+
+      const addMatch = (city, forea, provider, availability) => {
+        const cityState = cityStateFor(city);
+        let foreaState = cityState.foreas.get(forea.id);
+        if (!foreaState) {
+          foreaState = { foreaName: forea.name, providerMatches: 0, groupNames: new Set() };
+          cityState.foreas.set(forea.id, foreaState);
         }
 
-        const foreaGroupNames = new Set();
-        let foreaProviderMatches = 0;
+        if (cityState.groupNames.size === 0) {
+          progress.citiesWithResults += 1;
+        }
+
+        foreaState.providerMatches += 1;
+        cityState.providerMatches += 1;
+        progress.providerMatches += 1;
+
+        if (!cityState.firstAvailable || availability.firstAvailable < cityState.firstAvailable) {
+          cityState.firstAvailable = availability.firstAvailable;
+        }
+
+        if (provider.coordinate) {
+          const { latitude, longitude } = provider.coordinate;
+          cityState.points.set(`${latitude},${longitude}`, { latitude, longitude });
+        }
+
+        for (const groupName of availability.groupNames) {
+          foreaState.groupNames.add(groupName);
+          cityState.groupNames.add(groupName);
+          uniqueTimeGroups.add(groupName);
+        }
+
+        // Send the city as soon as it has a match, and again whenever it
+        // gains one, so the popup shows it before the scan ends.
+        emit(CITY_EVENT, { requestId, row: buildRow(cityState) });
+      };
+
+      // Checks the providers of one search. Returns the ones with free
+      // appointments together with their availability.
+      const checkProviders = async (providers, searchCriteria, forea, placeName) => {
+        const matches = [];
+        progress.total += providers.length;
+        progress.providersTotal += providers.length;
 
         await Promise.all(
           providers.map(async (provider) => {
@@ -612,100 +713,156 @@
               if (scan.cancelled) {
                 return;
               }
-              recordFailure("providers", city, error);
+              recordFailure("providers", provider.cityName || placeName, error);
             }
 
             if (scan.cancelled) {
               return;
             }
 
+            progress.current += 1;
             progress.providersChecked += 1;
+            progress.label = `${provider.cityName || placeName} / ${forea.name}`;
 
             if (availability) {
-              foreaProviderMatches += 1;
-              cityState.providerMatches += 1;
-              progress.providerMatches += 1;
-
-              if (
-                !cityState.firstAvailable ||
-                availability.firstAvailable < cityState.firstAvailable
-              ) {
-                cityState.firstAvailable = availability.firstAvailable;
-              }
-
-              if (provider.coordinate) {
-                const { latitude, longitude } = provider.coordinate;
-                cityState.points.set(`${latitude},${longitude}`, { latitude, longitude });
-              }
-
-              for (const groupName of availability.groupNames) {
-                foreaGroupNames.add(groupName);
-                cityState.groupNames.add(groupName);
-                uniqueTimeGroups.add(groupName);
-              }
+              matches.push({ provider, availability });
             }
 
             emitProgress(false);
           })
         );
 
-        if (scan.cancelled) {
-          return;
+        return matches;
+      };
+
+      // City by city search for one provider type. It is the fallback when the
+      // prefecture-wide search fails (pending is null: every provider is
+      // checked) and it locates the providers whose record has no city
+      // (pending holds them: nothing else is checked and the searches stop as
+      // soon as all of them are located).
+      const scanForeaByCity = async (forea, pending) => {
+        progress.total += cities.length;
+
+        await Promise.all(
+          cities.map(async (city) => {
+            let response = null;
+
+            try {
+              response = await runLimited(() => {
+                if (pending && pending.size === 0) {
+                  return null;
+                }
+                return fetchProviders(city, forea, config, scan, null);
+              }, false);
+            } catch (error) {
+              if (scan.cancelled) {
+                return;
+              }
+              recordFailure("searches", city.name, error);
+            }
+
+            if (scan.cancelled) {
+              return;
+            }
+
+            progress.current += 1;
+
+            if (response && pending) {
+              for (const provider of response.providers) {
+                const match = pending.get(provider.providerId);
+                if (match) {
+                  pending.delete(provider.providerId);
+                  addMatch(city, forea, match.provider, match.availability);
+                }
+              }
+            } else if (response) {
+              const matches = await checkProviders(
+                response.providers,
+                response.searchCriteria,
+                forea,
+                city.name
+              );
+              for (const match of matches) {
+                addMatch(city, forea, match.provider, match.availability);
+              }
+            }
+
+            emitProgress(false);
+          })
+        );
+      };
+
+      const prefectureLabel = String(config.prefectureName || "Όλος ο νομός");
+      const unknownCity = { id: -1, name: "Χωρίς καταχωρημένη πόλη" };
+
+      const scanForea = async (forea) => {
+        let response = null;
+
+        try {
+          response = await runLimited(
+            () => fetchProviders(null, forea, config, scan, cityIndex),
+            false
+          );
+        } catch (error) {
+          if (scan.cancelled) {
+            return;
+          }
+          // The fallback below repeats the search city by city, so this
+          // failure is not reported on its own.
         }
 
-        if (foreaGroupNames.size > 0) {
-          cityState.foreas.push({
-            foreaId: forea.id,
-            foreaName: forea.name,
-            providerMatches: foreaProviderMatches,
-            groupNames: sortedNames(foreaGroupNames)
-          });
+        if (scan.cancelled) {
+          return;
         }
 
         progress.current += 1;
-        progress.label = `${city.name} / ${forea.name}`;
+        progress.label = `${prefectureLabel} / ${forea.name}`;
         emitProgress(false);
-      };
 
-      const scanCity = async (city) => {
-        const cityState = {
-          groupNames: new Set(),
-          foreas: [],
-          points: new Map(),
-          providerMatches: 0,
-          firstAvailable: null
-        };
+        if (!response) {
+          await scanForeaByCity(forea, null);
+          return;
+        }
 
-        await Promise.all(selectedForeas.map((forea) => scanForea(city, forea, cityState)));
+        const matches = await checkProviders(
+          response.providers,
+          response.searchCriteria,
+          forea,
+          prefectureLabel
+        );
+        const pending = new Map();
+
+        for (const match of matches) {
+          const city = cityIndex.byId.get(match.provider.cityId);
+          if (city) {
+            addMatch(city, forea, match.provider, match.availability);
+          } else {
+            pending.set(match.provider.providerId, match);
+          }
+        }
+
+        if (pending.size > 0 && !scan.cancelled) {
+          await scanForeaByCity(forea, pending);
+        }
 
         if (scan.cancelled) {
           return;
         }
 
-        progress.citiesDone += 1;
-
-        if (cityState.groupNames.size > 0) {
-          const row = {
-            cityId: city.id,
-            cityName: city.name,
-            providerMatches: cityState.providerMatches,
-            firstAvailable: cityState.firstAvailable,
-            groupNames: sortedNames(cityState.groupNames),
-            points: Array.from(cityState.points.values()),
-            foreas: cityState.foreas.sort((left, right) =>
-              left.foreaName.localeCompare(right.foreaName, "el")
-            )
-          };
-          results.push(row);
-          progress.citiesWithResults += 1;
-          // Send each city as soon as it is complete so the popup can show it.
-          emit(CITY_EVENT, { requestId, row });
+        for (const match of pending.values()) {
+          addMatch(unknownCity, forea, match.provider, match.availability);
         }
-
-        emitProgress(false);
       };
 
-      await Promise.all(cities.map(scanCity));
+      await Promise.all(selectedForeas.map(scanForea));
+
+      const results = [];
+      if (!scan.cancelled) {
+        for (const cityState of cityStates.values()) {
+          results.push(buildRow(cityState));
+        }
+        emitProgress(true);
+      }
 
       if (scan.cancelled) {
         emit(CANCELLED_EVENT, {

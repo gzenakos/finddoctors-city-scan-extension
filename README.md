@@ -5,8 +5,8 @@ This Chrome extension runs the availability scan from your live `finddoctors.gov
 ## What it does
 
 - Choose a `Ειδικότητα`, a `Νομός`, the `Φορείς ραντεβού` to include and a date range
-- Scans every city of the prefecture from the live page session
-- Lists the cities that have free appointments, with the first available date, as soon as each city is checked
+- Scans the whole prefecture from the live page session, with one search per provider type
+- Lists the cities that have free appointments, with the first available date, as soon as each one is found
 - Filters the cities by `groupName` and sorts them by name, first available date or distance from you
 - Exports the list to CSV
 

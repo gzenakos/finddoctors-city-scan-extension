@@ -206,10 +206,17 @@ async function handleMessage(message) {
       if (
         isCurrentScan &&
         isActive() &&
-        message.row &&
-        !scanState.results.some((row) => row.cityId === message.row.cityId)
+        message.row
       ) {
-        scanState = { ...scanState, results: [...scanState.results, message.row] };
+        // A city is sent again when it gains a match, so replace its row.
+        const index = scanState.results.findIndex((row) => row.cityId === message.row.cityId);
+        const results = [...scanState.results];
+        if (index === -1) {
+          results.push(message.row);
+        } else {
+          results[index] = message.row;
+        }
+        scanState = { ...scanState, results };
         saveSoon();
         send({ type: "FD_STATE_UPDATE", state: scanState });
       }

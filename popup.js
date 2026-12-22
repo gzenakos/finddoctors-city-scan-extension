@@ -440,6 +440,7 @@ function renderResults(force = false) {
     currentState.requestId,
     currentState.status,
     results.length,
+    results.reduce((total, row) => total + (row.providerMatches || 0), 0),
     elements.groupNameSelect.value,
     elements.sortSelect.value,
     userLocation ? `${userLocation.latitude},${userLocation.longitude}` : ""
@@ -551,9 +552,10 @@ function renderProgress() {
   elements.progressTitle.textContent =
     currentState.status === "cancelling"
       ? "Ακύρωση σε εξέλιξη"
-      : `Πόλεις ${progress.citiesDone ?? 0} από ${progress.citiesTotal ?? "?"}`;
+      : progress.providersTotal
+        ? `Πάροχοι ${progress.providersChecked ?? 0} από ${progress.providersTotal}`
+        : "Αναζήτηση παρόχων στον νομό";
   elements.progressText.textContent = [
-    `${plural(progress.providersChecked ?? 0, "πάροχος ελέγχθηκε", "πάροχοι ελέγχθηκαν")}`,
     `${plural(progress.citiesWithResults ?? 0, "πόλη", "πόλεις")} με ραντεβού`,
     progress.label ? `τελευταίο: ${progress.label}` : ""
   ]
