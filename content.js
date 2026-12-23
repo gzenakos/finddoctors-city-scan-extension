@@ -93,7 +93,7 @@ function openCitySweepModal(trigger) {
   iframe.className = "fd-city-sweep-modal__frame";
   iframe.title = "Πού έχει ραντεβού;";
   iframe.src = chrome.runtime.getURL("popup.html?embedded=1");
-  iframe.setAttribute("allow", "geolocation; clipboard-write; clipboard-read");
+  iframe.setAttribute("allow", "geolocation; clipboard-write");
 
   header.append(title, closeButton);
   surface.append(header, iframe);
@@ -200,7 +200,7 @@ function renderClock() {
 
 // Until the user moves it, the button sits right under the site's home button.
 function defaultButtonPosition() {
-  const home = Array.from(document.querySelectorAll("app-patients-header button.mat-mini-fab")).find(
+  const home = Array.from(document.querySelectorAll("button.mat-mini-fab")).find(
     (candidate) => candidate.textContent.trim() === "home"
   );
   if (!home) {
@@ -320,8 +320,44 @@ function createFloatingButton() {
     openCitySweepModal(button);
   });
 
-  dock.append(button, clock);
+  // Shown only while the pointer is on the clock, or on keyboard focus.
+  const renew = document.createElement("button");
+  renew.type = "button";
+  renew.className = "fd-city-sweep-renew";
+  renew.textContent = "Ανανέωση";
+  renew.title = "Ανανέωση της συνεδρίας: στέλνει μία κλήση στο site, ώστε ο χρόνος να ξεκινήσει από την αρχή.";
+  renew.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    renewSession(renew);
+  });
+
+  dock.append(button, clock, renew);
   return dock;
+}
+
+async function renewSession(renew) {
+  renew.disabled = true;
+  renew.textContent = "...";
+
+  let result = null;
+  try {
+    result = (await bridgeCommand("keepAlive", null, 15000)).result;
+  } catch {
+    result = null;
+  }
+
+  renew.disabled = false;
+  renew.textContent = "Ανανέωση";
+
+  if (result?.renewed) {
+    noteActivity(Date.now());
+    renderClock();
+  } else if (result?.status === 401 || result?.status === 403) {
+    fdSiteNavigator.showStatus("Η συνεδρία έχει ήδη λήξει. Συνδέσου ξανά στο site.");
+  } else {
+    fdSiteNavigator.showStatus("Η ανανέωση δεν έγινε: το site δεν απάντησε. Δοκίμασε ξανά.");
+  }
 }
 
 async function syncFloatingButton() {

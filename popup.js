@@ -45,9 +45,18 @@ const elements = Object.fromEntries(
     "specialitySelect",
     "prefectureSelect",
     "foreaSummary",
-    "rangePresets",
+    "rangeSelect",
+    "customRange",
     "startDate",
     "endDate",
+    "startDatePicker",
+    "endDatePicker",
+    "startDateError",
+    "endDateError",
+    "specialityError",
+    "prefectureError",
+    "foreaError",
+    "rangeHint",
     "isAfternoon",
     "isCovid",
     "formError",
@@ -70,6 +79,7 @@ const elements = Object.fromEntries(
     "tabResults",
     "tabCount",
     "exportButton",
+    "newScanButton",
     "groupNameSelect",
     "sortSelect",
     "zipField",
@@ -107,39 +117,65 @@ function addDays(date, days) {
   return next;
 }
 
-function startOfNextWeek(date) {
-  const next = new Date(date);
-  const daysUntilNextMonday = (8 - next.getDay()) % 7 || 7;
-  next.setDate(next.getDate() + daysUntilNextMonday);
-  next.setHours(0, 0, 0, 0);
-  return next;
-}
-
 function endOfDay(date) {
   const end = new Date(date);
   end.setHours(23, 59, 0, 0);
   return end;
 }
 
+// The ready ranges run from today for that many days.
+const RANGE_DAYS = { 7: 7, 14: 14, 30: 30, 60: 60 };
+
 function rangeForPreset(preset, now = new Date()) {
-  switch (preset) {
-    case "week":
-      return [startOfNextWeek(now), endOfDay(addDays(startOfNextWeek(now), 6))];
-    case "twoWeeks":
-      return [startOfNextWeek(now), endOfDay(addDays(startOfNextWeek(now), 13))];
-    case "30":
-      return [now, addDays(now, 30)];
-    case "60":
-      return [now, addDays(now, 60)];
-    case "120":
-      return [now, addDays(now, 120)];
-    default:
-      return null;
-  }
+  const days = RANGE_DAYS[preset];
+  return days ? [now, addDays(now, days)] : null;
 }
 
 function pad(value) {
   return String(value).padStart(2, "0");
+}
+
+// The site's search form accepts dates up to this many days ahead.
+const SITE_MAX_DAYS_AHEAD = 60;
+
+function startOfDay(date) {
+  const start = new Date(date);
+  start.setHours(0, 0, 0, 0);
+  return start;
+}
+
+// What the «Από» and «Έως» fields show: dd/mm/yyyy.
+function formatDateInput(date) {
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+}
+
+function toIsoDay(date) {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+// Reads a date someone typed or pasted: 30/12/2026, 30.12.2026, 30-12-2026 or
+// 2026-12-30, also inside other text such as "Τετ 30/12/2026".
+function parseDateText(text) {
+  const value = String(text || "").trim();
+  let match = value.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+  let year;
+  let month;
+  let day;
+
+  if (match) {
+    [, year, month, day] = match.map(Number);
+  } else {
+    match = value.match(/(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})/);
+    if (!match) {
+      return null;
+    }
+    [, day, month, year] = match.map(Number);
+  }
+
+  const date = new Date(year, month - 1, day);
+  const isReal =
+    date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+  return isReal ? date : null;
 }
 
 function toInputDateTime(date) {
@@ -291,15 +327,16 @@ function applyRangePreset(preset) {
   rangePreset = range ? preset : "custom";
 
   if (range) {
-    elements.startDate.value = toInputDateTime(range[0]);
-    elements.endDate.value = toInputDateTime(range[1]);
+    elements.startDate.value = formatDateInput(range[0]);
+    elements.endDate.value = formatDateInput(range[1]);
+    clearFieldError("startDate");
+    clearFieldError("endDate");
   }
+  syncDatePickers();
 
-  for (const button of elements.rangePresets.querySelectorAll("[data-range]")) {
-    const isActive = button.dataset.range === rangePreset;
-    button.classList.toggle("is-active", isActive);
-    button.setAttribute("aria-pressed", String(isActive));
-  }
+  // The two date fields are needed only for a range the list does not have.
+  elements.rangeSelect.value = rangePreset;
+  elements.customRange.hidden = rangePreset !== "custom";
 }
 
 function fillForm(config) {
@@ -315,8 +352,8 @@ function fillForm(config) {
   const customStillValid =
     merged.rangePreset === "custom" && new Date(merged.endDate).getTime() > Date.now();
   if (customStillValid) {
-    elements.startDate.value = merged.startDate;
-    elements.endDate.value = merged.endDate;
+    elements.startDate.value = formatDateInput(new Date(merged.startDate));
+    elements.endDate.value = formatDateInput(new Date(merged.endDate));
     applyRangePreset("custom");
   } else {
     applyRangePreset(rangeForPreset(merged.rangePreset) ? merged.rangePreset : DEFAULT_CONFIG.rangePreset);
@@ -326,8 +363,29 @@ function fillForm(config) {
   elements.isAfternoon.checked = Boolean(merged.isAfternoon);
 }
 
+// Keeps the hidden calendars and the hint under the fields in step with what
+// the two date fields say.
+function syncDatePickers() {
+  const today = startOfDay(new Date());
+  const start = parseDateText(elements.startDate.value);
+  const end = parseDateText(elements.endDate.value);
+
+  elements.startDatePicker.min = toIsoDay(today);
+  elements.endDatePicker.min = toIsoDay(start && start > today ? start : today);
+  elements.startDatePicker.value = start ? toIsoDay(start) : "";
+  elements.endDatePicker.value = end ? toIsoDay(end) : "";
+
+  const lastBookable = addDays(today, SITE_MAX_DAYS_AHEAD);
+  elements.rangeHint.textContent =
+    end && end > lastBookable
+      ? `Το site κλείνει ραντεβού ως τις ${formatDateInput(lastBookable)}. Πιο μακρινά ραντεβού θα φαίνονται στα αποτελέσματα, αλλά δεν θα ανοίγουν εκεί.`
+      : "";
+}
+
 function readForm() {
   const foreas = lookups.foreis.filter((forea) => selectedForeaIds.has(forea.id));
+  const start = parseDateText(elements.startDate.value);
+  const end = parseDateText(elements.endDate.value);
 
   return {
     specialityId: Number(elements.specialitySelect.value) || null,
@@ -337,33 +395,97 @@ function readForm() {
     foreaIds: foreas.map((forea) => forea.id),
     foreas: foreas.map((forea) => ({ id: forea.id, name: forea.name })),
     rangePreset,
-    startDate: elements.startDate.value,
-    endDate: elements.endDate.value,
+    // The search covers whole days. A range that starts today starts now.
+    startDate: start
+      ? toInputDateTime(new Date(Math.max(startOfDay(start).getTime(), Date.now())))
+      : "",
+    endDate: end ? toInputDateTime(endOfDay(end)) : "",
     isCovid: elements.isCovid.checked,
     isAfternoon: elements.isAfternoon.checked
   };
 }
 
-function validateConfig(config) {
+// Each problem belongs to one field, so it can be shown next to it.
+function validateForm(config) {
+  const errors = {};
+
   if (!config.specialityId) {
-    return "Επίλεξε ειδικότητα.";
+    errors.speciality = "Επίλεξε ειδικότητα.";
   }
   if (!config.prefectureId) {
-    return "Επίλεξε νομό.";
+    errors.prefecture = "Επίλεξε νομό.";
   }
   if (!config.foreaIds.length) {
-    return "Επίλεξε τουλάχιστον έναν φορέα ραντεβού.";
+    errors.forea = "Επίλεξε τουλάχιστον έναν φορέα.";
   }
 
-  const start = new Date(config.startDate).getTime();
-  const end = new Date(config.endDate).getTime();
-  if (!Number.isFinite(start) || !Number.isFinite(end)) {
-    return "Συμπλήρωσε τις ημερομηνίες «Από» και «Έως».";
+  const today = startOfDay(new Date());
+  const start = parseDateText(elements.startDate.value);
+  const end = parseDateText(elements.endDate.value);
+  const badFormat = "Γράψε την ημερομηνία ως ηη/μμ/εεεε, π.χ. 30/12/2026.";
+
+  if (!elements.startDate.value.trim()) {
+    errors.startDate = "Γράψε την ημερομηνία «Από».";
+  } else if (!start) {
+    errors.startDate = badFormat;
+  } else if (start < today) {
+    errors.startDate = "Η «Από» δεν μπορεί να είναι πριν από σήμερα.";
   }
-  if (end <= start) {
-    return "Η ημερομηνία «Έως» πρέπει να είναι μετά την «Από».";
+
+  if (!elements.endDate.value.trim()) {
+    errors.endDate = "Γράψε την ημερομηνία «Έως».";
+  } else if (!end) {
+    errors.endDate = badFormat;
+  } else if (end < today) {
+    errors.endDate = "Η «Έως» δεν μπορεί να είναι πριν από σήμερα.";
+  } else if (start && end < start) {
+    errors.endDate = "Η «Έως» πρέπει να είναι ίδια με την «Από» ή μετά από αυτήν.";
   }
-  return "";
+
+  return errors;
+}
+
+// Field name -> the control that gets the red outline and its message.
+function fieldParts(name) {
+  return {
+    speciality: [elements.specialitySelect, elements.specialityError],
+    prefecture: [elements.prefectureSelect, elements.prefectureError],
+    forea: [elements.foreaSummary, elements.foreaError],
+    startDate: [elements.startDate, elements.startDateError],
+    endDate: [elements.endDate, elements.endDateError]
+  }[name];
+}
+
+function setFieldError(name, message) {
+  const [control, error] = fieldParts(name);
+  error.textContent = message || "";
+  if (message) {
+    control.setAttribute("aria-invalid", "true");
+  } else {
+    control.removeAttribute("aria-invalid");
+  }
+}
+
+function clearFieldError(name) {
+  setFieldError(name, "");
+}
+
+// Shows every problem and moves the keyboard to the first field that has one.
+function showFieldErrors(errors) {
+  let firstInvalid = null;
+  for (const name of ["speciality", "prefecture", "forea", "startDate", "endDate"]) {
+    setFieldError(name, errors[name]);
+    if (errors[name] && !firstInvalid) {
+      firstInvalid = name;
+    }
+  }
+
+  if (firstInvalid === "forea") {
+    elements.foreaSummary.querySelector("button")?.focus();
+  } else if (firstInvalid) {
+    fieldParts(firstInvalid)[0].focus();
+  }
+  return !firstInvalid;
 }
 
 // ---------- Results ----------
@@ -495,9 +617,6 @@ function zoneCell(row) {
     .join("")}</div>`;
 }
 
-// The site's search form accepts dates up to this many days ahead.
-const SITE_MAX_DAYS_AHEAD = 60;
-
 async function openBooking(button) {
   const row = (currentState.results || []).find(
     (candidate) => String(candidate.cityId) === button.dataset.cityId
@@ -586,84 +705,6 @@ async function copyText(text) {
     field.remove();
     return copied;
   }
-}
-
-// Reads a date someone typed or copied: 30/12/2026, 30.12.2026, 30-12-2026 or
-// 2026-12-30, with an optional time such as 09:30.
-function parseDateText(text) {
-  const value = String(text || "").trim();
-  const time = value.match(/(?:^|[\sT,])(\d{1,2}):(\d{2})/);
-  let match = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  let year;
-  let month;
-  let day;
-
-  if (match) {
-    [, year, month, day] = match.map(Number);
-  } else {
-    match = value.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})/);
-    if (!match) {
-      return null;
-    }
-    [, day, month, year] = match.map(Number);
-  }
-
-  const date = new Date(year, month - 1, day);
-  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
-    return null;
-  }
-
-  const hours = time ? Number(time[1]) : null;
-  const minutes = time ? Number(time[2]) : null;
-  const hasTime = time && hours < 24 && minutes < 60;
-  return { date, hours: hasTime ? hours : null, minutes: hasTime ? minutes : null };
-}
-
-async function copyInputDate(input) {
-  if (!input.value) {
-    showToast("Το πεδίο δεν έχει ημερομηνία.");
-    return;
-  }
-
-  const day = formatDay(input.value);
-  const copied = await copyText(day);
-  showToast(copied ? `Αντιγράφηκε: ${day}` : "Η αντιγραφή δεν ήταν δυνατή.");
-}
-
-// A pasted date without a time keeps the time the field already has. An empty
-// field gets the start of the day in «Από» and the end of the day in «Έως».
-function pasteInputDate(input, text) {
-  const parsed = parseDateText(text);
-  if (!parsed) {
-    showToast("Το πρόχειρο δεν έχει ημερομηνία, π.χ. 30/12/2026.");
-    return;
-  }
-
-  const current = input.value ? new Date(input.value) : null;
-  const isEnd = input === elements.endDate;
-  const next = parsed.date;
-  if (parsed.hours !== null) {
-    next.setHours(parsed.hours, parsed.minutes, 0, 0);
-  } else if (current && !Number.isNaN(current.getTime())) {
-    next.setHours(current.getHours(), current.getMinutes(), 0, 0);
-  } else {
-    next.setHours(isEnd ? 23 : 0, isEnd ? 59 : 0, 0, 0);
-  }
-
-  input.value = toInputDateTime(next);
-  applyRangePreset("custom");
-  showToast(`Επικολλήθηκε: ${formatDay(next)}`);
-}
-
-async function pasteFromClipboard(input) {
-  let text;
-  try {
-    text = await navigator.clipboard.readText();
-  } catch {
-    showToast("Ο Chrome δεν έδωσε πρόσβαση στο πρόχειρο. Κάνε κλικ στο πεδίο και πάτησε Ctrl+V.");
-    return;
-  }
-  pasteInputDate(input, text);
 }
 
 async function handleResultsClick(event) {
@@ -879,6 +920,7 @@ function renderStatus() {
   elements.runButton.disabled =
     running || !isSiteTab(currentTab) || !lookups.specialities.length;
   elements.cancelButton.disabled = status === "cancelling";
+  elements.newScanButton.disabled = running;
 
   renderProgress();
   syncDurationTimer();
@@ -1003,9 +1045,8 @@ async function runSweep(event) {
   event.preventDefault();
 
   const config = readForm();
-  const problem = validateConfig(config);
-  elements.formError.textContent = problem;
-  if (problem || !isSiteTab(currentTab)) {
+  elements.formError.textContent = "";
+  if (!showFieldErrors(validateForm(config)) || !isSiteTab(currentTab)) {
     return;
   }
 
@@ -1200,6 +1241,13 @@ for (const tab of [elements.tabSearch, elements.tabResults]) {
 elements.searchForm.addEventListener("submit", runSweep);
 elements.cancelButton.addEventListener("click", cancelSweep);
 elements.exportButton.addEventListener("click", exportCsv);
+// Back to the filters, which are as the user left them.
+elements.newScanButton.addEventListener("click", () => {
+  selectTab("search");
+  if (!elements.runButton.disabled) {
+    elements.runButton.focus();
+  }
+});
 elements.resultsBody.addEventListener("click", handleResultsClick);
 elements.sortSelect.addEventListener("change", changeSort);
 elements.zipInput.addEventListener("input", () => {
@@ -1209,41 +1257,44 @@ elements.zipInput.addEventListener("input", () => {
 elements.groupNameSelect.addEventListener("change", () => renderResults());
 elements.openSiteButton.addEventListener("click", () => chrome.tabs.create({ url: SITE_URL }));
 
-elements.rangePresets.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-range]");
-  if (button) {
-    applyRangePreset(button.dataset.range);
+elements.rangeSelect.addEventListener("change", () => {
+  applyRangePreset(elements.rangeSelect.value);
+  if (rangePreset === "custom") {
+    elements.startDate.focus();
   }
 });
 
-for (const input of [elements.startDate, elements.endDate]) {
-  input.addEventListener("input", () => applyRangePreset("custom"));
+for (const name of ["startDate", "endDate"]) {
+  const input = elements[name];
+  const picker = elements[`${name}Picker`];
 
-  // The browser's date field does not copy or paste a whole date by itself.
-  input.addEventListener("keydown", (event) => {
-    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "c") {
-      event.preventDefault();
-      copyInputDate(input);
-    }
+  input.addEventListener("input", () => {
+    clearFieldError(name);
+    applyRangePreset("custom");
   });
-  input.addEventListener("paste", (event) => {
-    event.preventDefault();
-    pasteInputDate(input, event.clipboardData?.getData("text"));
+
+  // On leaving the field, a date typed or pasted in another form is rewritten
+  // as dd/mm/yyyy.
+  input.addEventListener("change", () => {
+    const date = parseDateText(input.value);
+    if (date) {
+      input.value = formatDateInput(date);
+    }
+    syncDatePickers();
+  });
+
+  picker.addEventListener("change", () => {
+    const date = parseDateText(picker.value);
+    if (date) {
+      input.value = formatDateInput(date);
+      clearFieldError(name);
+      applyRangePreset("custom");
+    }
   });
 }
 
-elements.searchForm.addEventListener("click", (event) => {
-  const copyButton = event.target.closest("[data-copy-input]");
-  if (copyButton) {
-    copyInputDate(elements[copyButton.dataset.copyInput]);
-    return;
-  }
-
-  const pasteButton = event.target.closest("[data-paste-input]");
-  if (pasteButton) {
-    pasteFromClipboard(elements[pasteButton.dataset.pasteInput]);
-  }
-});
+elements.specialitySelect.addEventListener("change", () => clearFieldError("speciality"));
+elements.prefectureSelect.addEventListener("change", () => clearFieldError("prefecture"));
 
 elements.foreaSummary.addEventListener("click", (event) => {
   const foreaId = Number(event.target.closest("[data-forea-id]")?.dataset.foreaId);
@@ -1256,6 +1307,7 @@ elements.foreaSummary.addEventListener("click", (event) => {
   } else {
     selectedForeaIds.add(foreaId);
   }
+  clearFieldError("forea");
   renderForeaChips();
 });
 

@@ -61,74 +61,77 @@
         <fieldset id="formFields">
           <div class="grid">
             <label>
-              <span>Ειδικότητα</span>
-              <select id="specialitySelect"></select>
+              <span>Ειδικότητα <span class="required" aria-hidden="true">*</span></span>
+              <select id="specialitySelect" aria-describedby="specialityError" required></select>
+              <small id="specialityError" class="field-error" role="alert"></small>
             </label>
             <label>
-              <span>Νομός</span>
-              <select id="prefectureSelect"></select>
+              <span>Νομός <span class="required" aria-hidden="true">*</span></span>
+              <select id="prefectureSelect" aria-describedby="prefectureError" required></select>
+              <small id="prefectureError" class="field-error" role="alert"></small>
             </label>
           </div>
 
           <div class="field">
-            <span class="field-label">Φορείς ραντεβού</span>
+            <span class="field-label">Φορείς ραντεβού <span class="required" aria-hidden="true">*</span></span>
             <div id="foreaSummary" class="chips" role="group" aria-label="Φορείς ραντεβού"></div>
+            <small id="foreaError" class="field-error" role="alert"></small>
           </div>
 
           <div class="field">
-            <span class="field-label">Διάστημα</span>
-            <div id="rangePresets" class="segmented" role="group" aria-label="Έτοιμα διαστήματα">
-              <button type="button" data-range="week">Μόνο επόμενη εβδομάδα</button>
-              <button type="button" data-range="twoWeeks">Επόμενες 2 εβδομάδες</button>
-              <button type="button" data-range="30">30 ημέρες</button>
-              <button type="button" data-range="60">60 ημέρες</button>
-              <button type="button" data-range="120">120 ημέρες</button>
-            </div>
-            <div class="grid">
+            <label>
+              <span>Διάστημα</span>
+              <select id="rangeSelect">
+                <option value="7">Επόμενες 7 ημέρες</option>
+                <option value="14">Επόμενες 14 ημέρες</option>
+                <option value="30">Επόμενες 30 ημέρες</option>
+                <option value="60">Επόμενες 60 ημέρες</option>
+                <option value="custom">Συγκεκριμένες ημερομηνίες…</option>
+              </select>
+            </label>
+            <div id="customRange" class="grid" hidden>
               <div class="date-field">
-                <label for="startDate">Από</label>
+                <label for="startDate">Από <span class="required" aria-hidden="true">*</span></label>
                 <div class="input-with-action">
-                  <input id="startDate" type="datetime-local">
-                  <button
-                    type="button"
-                    class="icon-button"
-                    data-copy-input="startDate"
-                    title="Αντιγραφή ημερομηνίας"
-                    aria-label="Αντιγραφή της ημερομηνίας «Από»"
-                  ><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-1a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1"/></svg></button>
-                  <button
-                    type="button"
-                    class="icon-button"
-                    data-paste-input="startDate"
-                    title="Επικόλληση ημερομηνίας"
-                    aria-label="Επικόλληση ημερομηνίας στο «Από»"
-                  ><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="12" rx="1.5"/><path d="M6 2.5v-.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v.5M8 6.5v5M5.8 9.3 8 11.5l2.2-2.2"/></svg></button>
+                  <input
+                    id="startDate"
+                    type="text"
+                    inputmode="numeric"
+                    maxlength="10"
+                    autocomplete="off"
+                    placeholder="ηη/μμ/εεεε"
+                    aria-describedby="startDateError"
+                    required
+                  >
+                  <span class="calendar-button" title="Επιλογή από το ημερολόγιο">
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="1.5"/><path d="M2 6.5h12M5 1.5v3M11 1.5v3"/></svg>
+                    <input id="startDatePicker" type="date" tabindex="-1" aria-label="Ημερολόγιο για το «Από»">
+                  </span>
                 </div>
+                <small id="startDateError" class="field-error" role="alert"></small>
               </div>
               <div class="date-field">
-                <label for="endDate">Έως</label>
+                <label for="endDate">Έως <span class="required" aria-hidden="true">*</span></label>
                 <div class="input-with-action">
-                  <input id="endDate" type="datetime-local">
-                  <button
-                    type="button"
-                    class="icon-button"
-                    data-copy-input="endDate"
-                    title="Αντιγραφή ημερομηνίας"
-                    aria-label="Αντιγραφή της ημερομηνίας «Έως»"
-                  ><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-1a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1"/></svg></button>
-                  <button
-                    type="button"
-                    class="icon-button"
-                    data-paste-input="endDate"
-                    title="Επικόλληση ημερομηνίας"
-                    aria-label="Επικόλληση ημερομηνίας στο «Έως»"
-                  ><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="12" rx="1.5"/><path d="M6 2.5v-.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v.5M8 6.5v5M5.8 9.3 8 11.5l2.2-2.2"/></svg></button>
+                  <input
+                    id="endDate"
+                    type="text"
+                    inputmode="numeric"
+                    maxlength="10"
+                    autocomplete="off"
+                    placeholder="ηη/μμ/εεεε"
+                    aria-describedby="endDateError"
+                    required
+                  >
+                  <span class="calendar-button" title="Επιλογή από το ημερολόγιο">
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="1.5"/><path d="M2 6.5h12M5 1.5v3M11 1.5v3"/></svg>
+                    <input id="endDatePicker" type="date" tabindex="-1" aria-label="Ημερολόγιο για το «Έως»">
+                  </span>
                 </div>
+                <small id="endDateError" class="field-error" role="alert"></small>
               </div>
+              <small id="rangeHint" class="hint grid-wide"></small>
             </div>
-            <small class="hint">
-              Τα κουμπιά δίπλα σε κάθε πεδίο αντιγράφουν και επικολλούν την ημερομηνία, π.χ. 30/12/2026. Δουλεύουν και τα Ctrl+C και Ctrl+V.
-            </small>
           </div>
 
           <details class="advanced">
@@ -192,7 +195,10 @@
       >
         <div class="results-head">
           <h2>Πόλεις με ραντεβού <span id="resultsCount" class="results-count"></span></h2>
-          <button id="exportButton" type="button">Εξαγωγή CSV</button>
+          <div class="results-actions">
+            <button id="newScanButton" type="button">Νέα σάρωση</button>
+            <button id="exportButton" type="button">Εξαγωγή CSV</button>
+          </div>
         </div>
 
         <div class="grid results-tools">
@@ -245,6 +251,11 @@
           </table>
         </div>
       </section>
+
+      <footer class="footer">
+        Το εργαλείο είναι δωρεάν.
+        <a href="https://paypal.me/gzenakos" target="_blank" rel="noopener noreferrer">Κέρασέ με έναν καφέ</a>
+      </footer>
     </main>
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

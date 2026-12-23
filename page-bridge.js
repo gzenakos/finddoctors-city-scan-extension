@@ -1064,6 +1064,17 @@
             return;
           }
 
+          case "keepAlive": {
+            // One light request is enough for the site's server to count the
+            // session as active again.
+            const response = await fetch(`${API_BASE}/gen/getprefectures`, {
+              credentials: "include",
+              headers: { authorization: "no-auth", accept: "application/json" }
+            });
+            respond(requestId, true, { renewed: response.ok, status: response.status });
+            return;
+          }
+
           case "scanStatus": {
             respond(requestId, true, { activeRequestId: activeScan?.requestId || null });
             return;

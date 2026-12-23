@@ -163,7 +163,7 @@ const fdSiteNavigator = (() => {
     const menuButton = () => findButton("Νέο Ραντεβού");
 
     if (!menuButton()) {
-      const home = visibleAll("app-patients-header button.mat-mini-fab").find(
+      const home = visibleAll("button.mat-mini-fab").find(
         (button) => normalize(button.textContent) === "HOME"
       );
       if (!home) {
@@ -285,5 +285,5 @@ const fdSiteNavigator = (() => {
     }
   }
 
-  return { run, hideStatus };
+  return { run, showStatus, hideStatus };
 })();

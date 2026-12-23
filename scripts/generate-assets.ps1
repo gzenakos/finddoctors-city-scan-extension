@@ -1,3 +1,6 @@
+# -IconsOnly writes just the extension icons and leaves the store images alone.
+param([switch]$IconsOnly)
+
 Add-Type -AssemblyName System.Drawing
 
 $ErrorActionPreference = "Stop"
@@ -39,49 +42,47 @@ function Save-Png {
   $Bitmap.Dispose()
 }
 
+# The icon is a white cross on green, the usual sign for health services.
+# A red cross on white is not used: that emblem is protected by law.
 function New-IconBitmap {
   param([int]$Size)
 
   $bitmap = New-Object System.Drawing.Bitmap($Size, $Size)
   $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
   $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-  $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-  $graphics.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+  $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
   $graphics.Clear([System.Drawing.Color]::Transparent)
 
-  $pad = [float]($Size * 0.125)
+  $pad = [float]($Size * 0.0625)
   $box = [float]($Size - ($pad * 2))
-  $radius = [float]($Size * 0.15)
+  $radius = [float]($Size * 0.19)
 
   $path = New-RoundedRectPath -X $pad -Y $pad -Width $box -Height $box -Radius $radius
-  $fillBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml("#0F62FE"))
+  $fillBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml("#0E9F4F"))
   $graphics.FillPath($fillBrush, $path)
 
-  $highlightBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(44, 255, 255, 255))
-  $graphics.FillEllipse($highlightBrush, $pad + ($box * 0.12), $pad + ($box * 0.1), $box * 0.76, $box * 0.34)
+  # Two bars of the same size make the cross. Even widths centred on the icon
+  # put every edge on a whole pixel, which keeps the 16 px icon sharp.
+  $thickness = [float](2 * [Math]::Round($Size * 0.11))
+  $length = [float](2 * [Math]::Round($Size * 0.29))
+  $center = [float]($Size / 2)
+  $crossBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
 
-  $fontSize = [float]($Size * 0.30)
-  $font = New-Object System.Drawing.Font("Segoe UI", $fontSize, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
-  $textBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
-  $format = New-Object System.Drawing.StringFormat
-  $format.Alignment = [System.Drawing.StringAlignment]::Center
-  $format.LineAlignment = [System.Drawing.StringAlignment]::Center
-  $rect = New-Object System.Drawing.RectangleF -ArgumentList $pad, ($pad + ($box * 0.02)), $box, $box
-  $graphics.DrawString("FD", $font, $textBrush, $rect, $format)
+  if ($Size -le 16) {
+    # Rounded corners would only blur a cross this small.
+    $graphics.FillRectangle($crossBrush, $center - ($thickness / 2), $center - ($length / 2), $thickness, $length)
+    $graphics.FillRectangle($crossBrush, $center - ($length / 2), $center - ($thickness / 2), $length, $thickness)
+  } else {
+    $barRadius = [float]($Size * 0.035)
+    $vertical = New-RoundedRectPath -X ($center - ($thickness / 2)) -Y ($center - ($length / 2)) -Width $thickness -Height $length -Radius $barRadius
+    $horizontal = New-RoundedRectPath -X ($center - ($length / 2)) -Y ($center - ($thickness / 2)) -Width $length -Height $thickness -Radius $barRadius
+    $graphics.FillPath($crossBrush, $vertical)
+    $graphics.FillPath($crossBrush, $horizontal)
+    $horizontal.Dispose()
+    $vertical.Dispose()
+  }
 
-  $accentBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml("#7DD3FC"))
-  $accentSize = [float]($Size * 0.11)
-  $graphics.FillEllipse($accentBrush, $pad + $box - ($accentSize * 1.45), $pad + $box - ($accentSize * 1.55), $accentSize, $accentSize)
-
-  $accentBorder = New-Object System.Drawing.Pen([System.Drawing.Color]::White, [float][Math]::Max(1, $Size * 0.018))
-  $graphics.DrawEllipse($accentBorder, $pad + $box - ($accentSize * 1.45), $pad + $box - ($accentSize * 1.55), $accentSize, $accentSize)
-
-  $accentBorder.Dispose()
-  $accentBrush.Dispose()
-  $format.Dispose()
-  $textBrush.Dispose()
-  $font.Dispose()
-  $highlightBrush.Dispose()
+  $crossBrush.Dispose()
   $fillBrush.Dispose()
   $path.Dispose()
   $graphics.Dispose()
@@ -331,6 +332,11 @@ function New-ScreenshotBitmap {
 $iconSizes = 16, 32, 48, 128
 foreach ($size in $iconSizes) {
   Save-Png -Bitmap (New-IconBitmap -Size $size) -Path (Join-Path $iconsDir "icon$size.png")
+}
+
+if ($IconsOnly) {
+  Write-Host "Generated icons in $iconsDir"
+  return
 }
 
 Save-Png -Bitmap (New-PromoBitmap) -Path (Join-Path $assetsDir "small-promo-440x280.png")
