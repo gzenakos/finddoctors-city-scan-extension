@@ -10,6 +10,7 @@ This Chrome extension runs the availability scan from your live `finddoctors.gov
 - Filters the cities by time range (`Ζώνη ωρών`, for example 09:00 - 12:00) and sorts them by name, first available date, distance from you or distance from a postal code
 - Dates are typed, copied and pasted as `dd/mm/yyyy`, and the first available date of a result is copied with one click
 - Exports the list to CSV
+- `Καθαρισμός` removes the stored results, speciality, prefecture and postal code from the browser
 
 The full specification is in [docs/SPECIFICATIONS.md](docs/SPECIFICATIONS.md) (in Greek).
 
@@ -35,6 +36,11 @@ If the Chrome Web Store version is also installed, disable one of the two so tha
 6. Filter by `Ζώνη ωρών` or change the sorting if you want.
 7. Click a time range in the table to open the provider with the earliest appointment in the site's own `Νέο Ραντεβού` flow, or open a city with the arrow next to it and pick a provider yourself. The extension stops at the step that lists the exact times. You book the appointment yourself with `Δέσμευση`.
 8. Click **Εξαγωγή CSV** if you want the current list as a file.
+
+## Packages
+
+- `scripts/package-webstore.ps1` builds the Chrome Web Store ZIP in `dist/`.
+- `scripts/package-firefox.ps1` builds a separate ZIP for Firefox, desktop and Android, with its own manifest. It has not been tried in Firefox yet.
 
 ## Tests
 

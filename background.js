@@ -185,6 +185,13 @@ async function handleMessage(message) {
     case "FD_CANCEL_SCAN":
       return cancelScan();
 
+    case "FD_CLEAR_STATE":
+      if (isActive()) {
+        return { ok: false, error: "Τρέχει σάρωση. Ακύρωσέ την πρώτα." };
+      }
+      await commit({ ...DEFAULT_STATE });
+      return { ok: true };
+
     case "FD_SCAN_PROGRESS":
       if (isCurrentScan && isActive()) {
         scanState = {

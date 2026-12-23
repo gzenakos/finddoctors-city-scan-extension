@@ -113,9 +113,19 @@ function openCitySweepModal(trigger) {
   closeButton.focus();
 }
 
+// The size of the page area without its scrollbars. A fixed element is placed
+// inside this area, so window.innerWidth would be off by the scrollbar.
+function viewportWidth() {
+  return document.documentElement.clientWidth || window.innerWidth;
+}
+
+function viewportHeight() {
+  return document.documentElement.clientHeight || window.innerHeight;
+}
+
 function clampButtonPosition(position) {
-  const maxRight = Math.max(0, window.innerWidth - BUTTON_SIZE);
-  const maxTop = Math.max(0, window.innerHeight - DOCK_HEIGHT);
+  const maxRight = Math.max(0, viewportWidth() - BUTTON_SIZE);
+  const maxTop = Math.max(0, viewportHeight() - DOCK_HEIGHT);
   return {
     right: Math.min(maxRight, Math.max(0, Math.round(position.right))),
     top: Math.min(maxTop, Math.max(0, Math.round(position.top)))
@@ -226,7 +236,7 @@ function defaultButtonPosition() {
 
   const rect = home.getBoundingClientRect();
   return {
-    right: window.innerWidth - rect.right,
+    right: viewportWidth() - rect.right,
     top: rect.bottom + window.scrollY + 8
   };
 }
@@ -286,7 +296,7 @@ function createFloatingButton() {
     drag.moved = true;
     button.classList.add("is-dragging");
     buttonPosition = placeButton(dock, {
-      right: window.innerWidth - (event.clientX - drag.offsetX) - BUTTON_SIZE,
+      right: viewportWidth() - (event.clientX - drag.offsetX) - BUTTON_SIZE,
       top: event.clientY - drag.offsetY
     });
   });

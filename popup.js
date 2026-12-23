@@ -82,6 +82,7 @@ const elements = Object.fromEntries(
     "tabCount",
     "exportButton",
     "newScanButton",
+    "clearButton",
     "groupNameSelect",
     "sortSelect",
     "zipField",
@@ -1022,6 +1023,7 @@ function renderStatus() {
     running || !isSiteTab(currentTab) || !lookups.specialities.length;
   elements.cancelButton.disabled = status === "cancelling";
   elements.newScanButton.disabled = running;
+  elements.clearButton.disabled = running;
 
   renderProgress();
   syncDurationTimer();
@@ -1272,6 +1274,40 @@ async function changeSort() {
   renderResults(true);
 }
 
+// Removes what the extension keeps about the user's searches: the results,
+// the chosen speciality and prefecture, and the postal code. The lists of
+// specialities and the postal codes of providers say nothing about the user
+// and stay.
+async function clearStoredData() {
+  const agreed = window.confirm(
+    "Να σβηστούν τα αποτελέσματα, η ειδικότητα, ο νομός και ο ΤΚ που είναι αποθηκευμένα σε αυτόν τον browser;"
+  );
+  if (!agreed) {
+    return;
+  }
+
+  const response = await chrome.runtime.sendMessage({ type: "FD_CLEAR_STATE" }).catch(() => null);
+  if (!response?.ok) {
+    showToast(response?.error || "Ο καθαρισμός δεν έγινε.");
+    return;
+  }
+
+  await chrome.storage.local.set({ [CONFIG_KEY]: null, [ZIP_KEY]: "" });
+
+  currentState = { status: "idle", results: [] };
+  expandedCities.clear();
+  distanceFrom = null;
+  elements.zipInput.value = "";
+  elements.sortSelect.value = "city";
+  elements.zipField.hidden = true;
+  elements.locationStatus.textContent = "";
+  fillForm(null);
+  showFieldErrors({});
+  selectTab("search");
+  render();
+  showToast("Τα αποθηκευμένα στοιχεία σβήστηκαν.");
+}
+
 function toCsv(rows) {
   const header = [
     "cityName",
@@ -1342,6 +1378,7 @@ for (const tab of [elements.tabSearch, elements.tabResults]) {
 elements.searchForm.addEventListener("submit", runSweep);
 elements.cancelButton.addEventListener("click", cancelSweep);
 elements.exportButton.addEventListener("click", exportCsv);
+elements.clearButton.addEventListener("click", clearStoredData);
 // Back to the filters, which are as the user left them.
 elements.newScanButton.addEventListener("click", () => {
   selectTab("search");
