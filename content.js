@@ -82,19 +82,19 @@ function openCitySweepModal(trigger) {
 
   const title = document.createElement("h2");
   title.id = "fd-city-sweep-modal-title";
-  title.textContent = "Πού έχει ραντεβού;";
+  title.textContent = "Rantevou Radar";
 
   const closeButton = document.createElement("button");
   closeButton.type = "button";
   closeButton.className = "fd-city-sweep-modal__close";
-  closeButton.setAttribute("aria-label", "Κλείσιμο του παραθύρου «Πού έχει ραντεβού;»");
+  closeButton.setAttribute("aria-label", "Κλείσιμο του παραθύρου «Rantevou Radar»");
   closeButton.title = "Κλείσιμο";
   closeButton.textContent = "×";
   closeButton.addEventListener("click", closeCitySweepModal);
 
   const iframe = document.createElement("iframe");
   iframe.className = "fd-city-sweep-modal__frame";
-  iframe.title = "Πού έχει ραντεβού;";
+  iframe.title = "Rantevou Radar";
   iframe.src = chrome.runtime.getURL("popup.html?embedded=1");
   iframe.setAttribute("allow", "geolocation; clipboard-write");
 
@@ -255,8 +255,8 @@ function createFloatingButton() {
   button.id = ACTION_ID;
   button.type = "button";
   button.className = "fd-city-sweep-action";
-  button.title = "Πού έχει ραντεβού; Σύρε το κουμπί για να το μετακινήσεις.";
-  button.setAttribute("aria-label", "Πού έχει ραντεβού;");
+  button.title = "Rantevou Radar. Σύρε το κουμπί για να το μετακινήσεις.";
+  button.setAttribute("aria-label", "Rantevou Radar");
   button.setAttribute("aria-haspopup", "dialog");
   button.setAttribute("aria-controls", MODAL_ID);
   button.innerHTML = `

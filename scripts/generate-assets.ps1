@@ -44,8 +44,10 @@ function Save-Png {
   $Bitmap.Dispose()
 }
 
-# The icon is a white cross on green, the usual sign for health services.
-# A red cross on white is not used: that emblem is protected by law.
+# The icon is a round retro radar screen with the monogram RR, for Rantevou
+# Radar: a dark green disc with a bright rim. From 48 px up it also has range
+# rings, cross hairs, a sweep and a small cross that the sweep has found. Smaller icons keep only the disc and
+# the letters, which must stay readable in the browser toolbar.
 function New-IconBitmap {
   param([int]$Size)
 
@@ -55,38 +57,97 @@ function New-IconBitmap {
   $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
   $graphics.Clear([System.Drawing.Color]::Transparent)
 
-  $pad = [float]($Size * 0.0625)
-  $box = [float]($Size - ($pad * 2))
-  $radius = [float]($Size * 0.19)
-
-  $path = New-RoundedRectPath -X $pad -Y $pad -Width $box -Height $box -Radius $radius
-  $fillBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml("#0E9F4F"))
-  $graphics.FillPath($fillBrush, $path)
-
-  # Two bars of the same size make the cross. Even widths centred on the icon
-  # put every edge on a whole pixel, which keeps the 16 px icon sharp.
-  $thickness = [float](2 * [Math]::Round($Size * 0.11))
-  $length = [float](2 * [Math]::Round($Size * 0.29))
   $center = [float]($Size / 2)
-  $crossBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
+  $rim = [float][Math]::Max(1, $Size * 0.045)
+  $radius = [float](($Size / 2) - ($rim / 2) - ($Size * 0.01))
+  $glow = [System.Drawing.ColorTranslator]::FromHtml("#4ADE80")
+  $detailed = $Size -ge 48
 
-  if ($Size -le 16) {
-    # Rounded corners would only blur a cross this small.
-    $graphics.FillRectangle($crossBrush, $center - ($thickness / 2), $center - ($length / 2), $thickness, $length)
-    $graphics.FillRectangle($crossBrush, $center - ($length / 2), $center - ($thickness / 2), $length, $thickness)
-  } else {
-    $barRadius = [float]($Size * 0.035)
-    $vertical = New-RoundedRectPath -X ($center - ($thickness / 2)) -Y ($center - ($length / 2)) -Width $thickness -Height $length -Radius $barRadius
-    $horizontal = New-RoundedRectPath -X ($center - ($length / 2)) -Y ($center - ($thickness / 2)) -Width $length -Height $thickness -Radius $barRadius
-    $graphics.FillPath($crossBrush, $vertical)
-    $graphics.FillPath($crossBrush, $horizontal)
-    $horizontal.Dispose()
-    $vertical.Dispose()
+  # The screen: lighter in the middle, almost black at the edge.
+  $disc = New-Object System.Drawing.Drawing2D.GraphicsPath
+  $disc.AddEllipse($center - $radius, $center - $radius, $radius * 2, $radius * 2)
+  $screenBrush = New-Object System.Drawing.Drawing2D.PathGradientBrush($disc)
+  $screenBrush.CenterColor = [System.Drawing.ColorTranslator]::FromHtml("#0F6B38")
+  $screenBrush.SurroundColors = @([System.Drawing.ColorTranslator]::FromHtml("#04200F"))
+  $graphics.FillPath($screenBrush, $disc)
+
+  if ($detailed) {
+    $graphics.SetClip($disc)
+
+    # The sweep: a wedge that fades out behind its leading edge.
+    $sweepEnd = -38
+    $slices = 14
+    $sliceAngle = 5
+    for ($index = 0; $index -lt $slices; $index++) {
+      $alpha = [int](8 + ($index * 9))
+      $sliceBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb($alpha, $glow))
+      $start = $sweepEnd - (($slices - $index) * $sliceAngle)
+      $graphics.FillPie($sliceBrush, $center - $radius, $center - $radius, $radius * 2, $radius * 2, $start, $sliceAngle + 0.6)
+      $sliceBrush.Dispose()
+    }
+
+    $linePen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(95, $glow), [float][Math]::Max(1, $Size * 0.012))
+    foreach ($share in 0.36, 0.7) {
+      $ring = [float]($radius * $share)
+      $graphics.DrawEllipse($linePen, $center - $ring, $center - $ring, $ring * 2, $ring * 2)
+    }
+    $graphics.DrawLine($linePen, $center - $radius, $center, $center + $radius, $center)
+    $graphics.DrawLine($linePen, $center, $center - $radius, $center, $center + $radius)
+    $linePen.Dispose()
+
+    $edgeAngle = [Math]::PI * $sweepEnd / 180
+    $edgePen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(230, $glow), [float][Math]::Max(1, $Size * 0.02))
+    $graphics.DrawLine($edgePen, $center, $center, [float]($center + ($radius * [Math]::Cos($edgeAngle))), [float]($center + ($radius * [Math]::Sin($edgeAngle))))
+    $edgePen.Dispose()
+
+    # What the sweep has just found: a small cross, the sign of a health
+    # service, in place of a plain blip.
+    $blipAngle = [Math]::PI * -66 / 180
+    $blipX = [float]($center + ($radius * 0.66 * [Math]::Cos($blipAngle)))
+    $blipY = [float]($center + ($radius * 0.66 * [Math]::Sin($blipAngle)))
+    $crossLength = [float]($Size * 0.15)
+    $crossThickness = [float]($Size * 0.052)
+    $blipBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml("#DCFCE7"))
+    $graphics.FillRectangle($blipBrush, $blipX - ($crossThickness / 2), $blipY - ($crossLength / 2), $crossThickness, $crossLength)
+    $graphics.FillRectangle($blipBrush, $blipX - ($crossLength / 2), $blipY - ($crossThickness / 2), $crossLength, $crossThickness)
+    $blipBrush.Dispose()
+
+    $graphics.ResetClip()
   }
 
-  $crossBrush.Dispose()
-  $fillBrush.Dispose()
-  $path.Dispose()
+  $rimPen = New-Object System.Drawing.Pen($glow, $rim)
+  $graphics.DrawEllipse($rimPen, $center - $radius, $center - $radius, $radius * 2, $radius * 2)
+  $rimPen.Dispose()
+
+  # The letters are drawn as a shape and then fitted to the disc, so they fill
+  # the same share of it at every size.
+  $letters = New-Object System.Drawing.Drawing2D.GraphicsPath
+  $family = New-Object System.Drawing.FontFamily("Segoe UI")
+  $format = New-Object System.Drawing.StringFormat
+  $letters.AddString("RR", $family, [int][System.Drawing.FontStyle]::Bold, 100, (New-Object System.Drawing.PointF(0, 0)), $format)
+  $bounds = $letters.GetBounds()
+
+  $targetWidth = [float]($Size * $(if ($detailed) { 0.6 } else { 0.68 }))
+  $targetHeight = [float]($Size * $(if ($detailed) { 0.36 } else { 0.46 }))
+  $scale = [Math]::Min($targetWidth / $bounds.Width, $targetHeight / $bounds.Height)
+  # With the sweep above, the letters sit a little below the middle.
+  $lettersY = [float]($Size * $(if ($detailed) { 0.56 } else { 0.5 }))
+
+  $matrix = New-Object System.Drawing.Drawing2D.Matrix
+  $matrix.Translate($center - (($bounds.X + ($bounds.Width / 2)) * $scale), $lettersY - (($bounds.Y + ($bounds.Height / 2)) * $scale))
+  $matrix.Scale($scale, $scale)
+  $letters.Transform($matrix)
+
+  $letterBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
+  $graphics.FillPath($letterBrush, $letters)
+
+  $letterBrush.Dispose()
+  $matrix.Dispose()
+  $format.Dispose()
+  $family.Dispose()
+  $letters.Dispose()
+  $screenBrush.Dispose()
+  $disc.Dispose()
   $graphics.Dispose()
 
   return $bitmap
@@ -125,8 +186,8 @@ function New-PromoBitmap {
   $chipBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml("#E8F0FF"))
   $chipTextBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml("#0F3CA6"))
 
-  $graphics.DrawString("Πού έχει", $titleFont, $whiteBrush, 44, 165)
-  $graphics.DrawString("ραντεβού;", $titleFont, $whiteBrush, 44, 188)
+  $graphics.DrawString("Rantevou", $titleFont, $whiteBrush, 44, 165)
+  $graphics.DrawString("Radar", $titleFont, $whiteBrush, 44, 188)
   $graphics.DrawString("finddoctors.gov.gr", $subtitleFont, $whiteBrush, 44, 219)
 
   $graphics.DrawString("Free appointments by city", $bodyFont, $inkBrush, 220, 44)

@@ -4,7 +4,7 @@ Use this file as the source text for the Chrome Web Store dashboard.
 
 ## Suggested name
 
-`Πού έχει ραντεβού; - FindDoctors`
+`Rantevou Radar - FindDoctors`
 
 ## Short description
 
@@ -12,7 +12,7 @@ Use this file as the source text for the Chrome Web Store dashboard.
 
 ## Detailed description
 
-Το «Πού έχει ραντεβού;» βοηθά τον χρήστη να εντοπίσει πιο γρήγορα διαθέσιμες πόλεις για ραντεβού μέσα από το finddoctors.gov.gr.
+Το «Rantevou Radar» βοηθά τον χρήστη να εντοπίσει πιο γρήγορα διαθέσιμες πόλεις για ραντεβού μέσα από το finddoctors.gov.gr.
 
 Η επέκταση λειτουργεί πάνω στην ήδη ανοιχτή και συνδεδεμένη συνεδρία του χρήστη και προσφέρει:
 

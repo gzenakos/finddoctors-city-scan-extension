@@ -1,4 +1,4 @@
-# Πού έχει ραντεβού; (FindDoctors Chrome extension)
+# Rantevou Radar (FindDoctors Chrome extension)
 
 This Chrome extension runs the availability scan from your live `finddoctors.gov.gr` browser session, so you do not need to paste code into DevTools.
 

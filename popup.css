@@ -714,21 +714,37 @@ tbody tr.detail-row:hover td {
   gap: 4px;
 }
 
+/* A time range is the button that opens the booking on the site, so it looks
+   like the main action of its row. */
 .zone-chip {
-  min-height: 26px;
-  padding: 2px 10px;
-  border-color: #bfdbfe;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 2px 8px 2px 12px;
+  border-color: #0f62fe;
   border-radius: 999px;
-  background: #eff6ff;
-  color: #0f3ca6;
+  background: #0f62fe;
+  color: #ffffff;
   font-weight: 600;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
+.zone-chip svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .zone-chip:hover:not(:disabled) {
-  border-color: #0f62fe;
-  background: #dbeafe;
+  border-color: #0b4fd1;
+  background: #0b4fd1;
 }
 
 .footer {

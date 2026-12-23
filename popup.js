@@ -638,6 +638,10 @@ function zoneCell(row) {
   return zoneButtons(row, zones, null);
 }
 
+// An arrow at the end of a time range says that it is a button that goes on.
+const OPEN_ICON =
+  '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>';
+
 function canOpenBooking(row) {
   return (
     Array.isArray(row.providers) && row.providers.length > 0 && !isRunning() && isSiteTab(currentTab)
@@ -657,9 +661,9 @@ function zoneButtons(row, zones, providerIndex) {
           String(row.cityId)
         )}" data-zone="${escapeHtml(
           zone
-        )}"${providerAttribute} title="Άνοιγμα στο «Νέο Ραντεβού» του site">${escapeHtml(
+        )}"${providerAttribute} title="Κλείσε ραντεβού: ανοίγει στο «Νέο Ραντεβού» του site" aria-label="Κλείσε ραντεβού, ζώνη ${escapeHtml(
           zone
-        )}</button>`
+        )}">${escapeHtml(zone)}${OPEN_ICON}</button>`
     )
     .join("")}</div>`;
 }
