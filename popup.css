@@ -91,7 +91,7 @@ h2 {
 .tab.is-active,
 .tab.is-active:hover {
   background: #ffffff;
-  color: #0f3ca6;
+  color: #166534;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
 }
 
@@ -99,7 +99,7 @@ h2 {
   min-width: 20px;
   padding: 0 6px;
   border-radius: 999px;
-  background: #0f62fe;
+  background: #15803d;
   color: #ffffff;
   font-size: 11px;
   line-height: 18px;
@@ -215,21 +215,21 @@ button:hover:not(:disabled) {
 
 button.primary {
   min-width: 160px;
-  border-color: #0f62fe;
-  background: #0f62fe;
+  border-color: #15803d;
+  background: #15803d;
   color: #ffffff;
   font-weight: 600;
 }
 
 button.primary:hover:not(:disabled) {
-  background: #0b4fd1;
+  background: #166534;
 }
 
 button:focus-visible,
 select:focus-visible,
 input:focus-visible,
 summary:focus-visible {
-  outline: 2px solid #0f62fe;
+  outline: 2px solid #15803d;
   outline-offset: 2px;
 }
 
@@ -259,9 +259,9 @@ input:disabled {
 }
 
 .chip--active {
-  border-color: #0f62fe;
-  background: #e8f0ff;
-  color: #0f3ca6;
+  border-color: #15803d;
+  background: #dcfce7;
+  color: #166534;
   font-weight: 600;
 }
 
@@ -419,7 +419,7 @@ input:disabled {
   width: 0;
   height: 100%;
   border-radius: inherit;
-  background: #0f62fe;
+  background: #15803d;
   transition: width 240ms ease;
 }
 
@@ -436,7 +436,7 @@ input:disabled {
   font-size: 22px;
   font-weight: 700;
   line-height: 1;
-  color: #0f3ca6;
+  color: #166534;
   font-variant-numeric: tabular-nums;
 }
 
@@ -645,8 +645,146 @@ input[aria-invalid="true"] {
 
 .copy-date:hover svg,
 .copy-date:focus-visible svg {
-  stroke: #0f62fe;
+  stroke: #15803d;
   opacity: 1;
+}
+
+/* ---------- List or map ---------- */
+
+.view-switch {
+  display: inline-flex;
+  justify-self: start;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid #dbe2ea;
+  border-radius: 8px;
+  background: #e8edf3;
+}
+
+.view-switch button {
+  min-height: 28px;
+  padding: 2px 14px;
+  border-color: transparent;
+  background: transparent;
+  color: #475569;
+  font-weight: 600;
+}
+
+.view-switch button.is-active {
+  background: #ffffff;
+  color: #166534;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+#mapPanel {
+  display: grid;
+  gap: 8px;
+}
+
+.map {
+  position: relative;
+  height: 380px;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #e5e7eb;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.map.is-dragging {
+  cursor: grabbing;
+}
+
+.map__tiles img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 256px;
+  height: 256px;
+  max-width: none;
+}
+
+.map__pins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* A pin is placed with a transform, so its own size is taken off with margins. */
+.map__pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  min-height: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  padding: 0;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  background: #15803d;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.45);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.map__pin:hover:not(:disabled) {
+  background: #166534;
+}
+
+.map__pin.is-selected {
+  background: #052e16;
+  box-shadow: 0 0 0 4px rgba(74, 222, 128, 0.7), 0 2px 6px rgba(15, 23, 42, 0.45);
+}
+
+/* Where distances are measured from. */
+.map__pin--origin {
+  width: 16px;
+  min-height: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  background: #2563eb;
+  cursor: default;
+}
+
+.map__controls {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: grid;
+  gap: 4px;
+}
+
+.map__controls button {
+  width: 30px;
+  min-height: 30px;
+  padding: 0;
+  font-size: 17px;
+  line-height: 1;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.3);
+}
+
+.map__credit {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 1px 6px;
+  border-top-left-radius: 4px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #334155;
+  font-size: 10px;
+  text-decoration: none;
+}
+
+.map-details:empty {
+  display: none;
 }
 
 /* ---------- Providers of a city ---------- */
@@ -671,8 +809,8 @@ input[aria-invalid="true"] {
 }
 
 .row-toggle[aria-expanded="true"] {
-  border-color: #0f62fe;
-  color: #0f3ca6;
+  border-color: #15803d;
+  color: #166534;
   transform: rotate(90deg);
 }
 
@@ -722,9 +860,9 @@ tbody tr.detail-row:hover td {
   gap: 4px;
   min-height: 28px;
   padding: 2px 8px 2px 12px;
-  border-color: #0f62fe;
+  border-color: #15803d;
   border-radius: 999px;
-  background: #0f62fe;
+  background: #15803d;
   color: #ffffff;
   font-weight: 600;
   white-space: nowrap;
@@ -743,8 +881,8 @@ tbody tr.detail-row:hover td {
 }
 
 .zone-chip:hover:not(:disabled) {
-  border-color: #0b4fd1;
-  background: #0b4fd1;
+  border-color: #166534;
+  background: #166534;
 }
 
 .footer {
@@ -755,12 +893,12 @@ tbody tr.detail-row:hover td {
 }
 
 .footer a {
-  color: #0f3ca6;
+  color: #166534;
   font-weight: 600;
 }
 
 .footer a:focus-visible {
-  outline: 2px solid #0f62fe;
+  outline: 2px solid #15803d;
   outline-offset: 2px;
   border-radius: 3px;
 }

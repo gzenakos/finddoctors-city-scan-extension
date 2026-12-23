@@ -17,7 +17,7 @@ const ACTIVITY_KEY = "fdCitySweepLastActivity";
 const API_PATH = "/p-appointment/api/";
 // How long the site keeps a session that sends nothing to its server. Measured
 // on 23/12/2026: a session was alive after 6.3 idle minutes and gone after
-// 10.8. The clock counts from the longest time seen to be safe, so it never
+// 7.6. The clock counts from the longest time seen to be safe, so it never
 // promises more than the site gives.
 const SESSION_IDLE_MINUTES = 6;
 const DRAG_THRESHOLD = 5;
@@ -259,11 +259,12 @@ function createFloatingButton() {
   button.setAttribute("aria-label", "Rantevou Radar");
   button.setAttribute("aria-haspopup", "dialog");
   button.setAttribute("aria-controls", MODAL_ID);
-  button.innerHTML = `
-    <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
-      <path d="M11 4a7 7 0 1 0 4.9 12l4.55 4.55 1.4-1.4-4.55-4.55A7 7 0 0 0 11 4Zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm-1 2v3H7v2h3v3h2v-3h3v-2h-3V8h-2Z" />
-    </svg>
-  `;
+  // The button is the logo of the extension.
+  const logo = document.createElement("img");
+  logo.src = chrome.runtime.getURL("icons/icon128.png");
+  logo.alt = "";
+  logo.draggable = false;
+  button.appendChild(logo);
 
   let drag = null;
   let justDragged = false;
@@ -612,6 +613,16 @@ ensureBridgeReady().catch(() => {
   // The popup can still retry later.
 });
 
+// The site moves between its pages without loading a new document and without
+// a "hashchange" event, so the address is checked a couple of times a second.
+// Without this the button would not appear after sign-in until a reload.
+let lastAddress = window.location.href;
+window.setInterval(() => {
+  if (window.location.href !== lastAddress) {
+    lastAddress = window.location.href;
+    syncFloatingButton();
+  }
+}, 500);
 window.addEventListener("hashchange", syncFloatingButton);
 window.addEventListener("resize", () => {
   const dock = document.getElementById(DOCK_ID);

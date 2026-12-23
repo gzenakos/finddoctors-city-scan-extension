@@ -9,6 +9,7 @@ This Chrome extension runs the availability scan from your live `finddoctors.gov
 - Lists the cities that have free appointments, with the first available date, as soon as each one is found
 - Filters the cities by time range (`Ζώνη ωρών`, for example 09:00 - 12:00) and sorts them by name, first available date, distance from you or distance from a postal code
 - Dates are typed, copied and pasted as `dd/mm/yyyy`, and the first available date of a result is copied with one click
+- Shows the results as a list or on a map, with a pin for each provider that has a free appointment
 - Exports the list to CSV
 - `Καθαρισμός` removes the stored results, speciality, prefecture and postal code from the browser
 
@@ -29,7 +30,7 @@ If the Chrome Web Store version is also installed, disable one of the two so tha
 
    `https://www.finddoctors.gov.gr/p-appointment/#/patients/search-appointment`
 
-2. Click the round yellow button under the site's home button (it is on every page after sign-in and can be dragged out of the way), or click the extension icon.
+2. Click the round button with the radar logo under the site's home button (it is on every page after sign-in and can be dragged out of the way), or click the extension icon.
 3. Type or pick the `Ειδικότητα` and the `Νομός`.
 4. Pick the range from the `Διάστημα` list. The default is the next 60 days, which is as far ahead as the site lets you book. `Συγκεκριμένες ημερομηνίες…` shows the two date fields.
 5. Click **Έναρξη σάρωσης**. Cities appear in the table while the scan runs.
@@ -52,6 +53,7 @@ node --test tests/
 
 - `tests/bridge.test.js` runs the scan engine against a fake site.
 - `tests/popup.test.js` checks dates, the type-to-pick lists, postal codes, distances and the CSV.
+- `tests/map.test.js` checks the arithmetic of the map.
 
 The rest is checked by hand. `tests/harness/` is a stand-in for the appointment site that loads the real files of the extension and answers with sample data, so the window can be tried without signing in:
 
@@ -61,14 +63,15 @@ python -m http.server 8793
 
 Then open `http://127.0.0.1:8793/tests/harness/`. The options are listed at the top of `tests/harness/index.html`.
 
-`scripts/capture-screenshots.ps1` takes the two Chrome Web Store screenshots from that page.
+`scripts/capture-screenshots.ps1` takes the three Chrome Web Store screenshots from that page.
 
 ## Notes
 
 - The scan runs from the page context inside your signed-in tab because direct external requests were returning `403`.
 - The last settings, the lookup lists and the last results are kept in extension storage.
 - Up to 4 requests run at the same time.
-- The small clock under the round button counts down to the end of an idle session. It restarts when the page talks to the site's server, not when the mouse moves. Hover over the clock for a round renew button that restarts it with one light request. It counts from 6 minutes, the longest idle time a session was measured to survive. The real limit is somewhere between 6.3 and 10.8 minutes, so the session may live a little longer than the clock says.
+- The map is drawn by the extension itself. Its pictures come from `tile.openstreetmap.org`, and only when you open the `Χάρτης` view. That server sees which area is shown, not what you searched for.
+- The small clock under the round button counts down to the end of an idle session. It restarts when the page talks to the site's server, not when the mouse moves. Hover over the clock for a round renew button that restarts it with one light request. It counts from 6 minutes, the longest idle time a session was measured to survive. The real limit is somewhere between 6.3 and 7.6 minutes, so the session may live a little longer than the clock says.
 - The site's own search form accepts dates up to 60 days ahead, so a result further away cannot be opened there.
 - `Απόσταση από ΤΚ` places a postal code using the postal codes and coordinates of the providers seen in your scans. Nothing is sent to an outside service. A postal code that no provider has is placed at the centre of the known codes that start with the same 3 or 4 digits, so the distance is then approximate.
 - A request that fails temporarily (HTTP 429, 502, 503, 504 or a network error) is retried twice. If it still fails, the scan continues and warns at the end that the results may be incomplete.

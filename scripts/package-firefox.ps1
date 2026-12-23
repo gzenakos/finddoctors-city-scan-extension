@@ -59,6 +59,7 @@ $include = @(
   "popup.html",
   "popup.css",
   "popup.js",
+  "map-view.js",
   "icons"
 )
 

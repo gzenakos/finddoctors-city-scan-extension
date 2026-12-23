@@ -89,7 +89,14 @@ const elements = Object.fromEntries(
     "zipInput",
     "locationStatus",
     "resultsTable",
-    "resultsBody"
+    "resultsBody",
+    "listViewButton",
+    "mapViewButton",
+    "listPanel",
+    "mapPanel",
+    "mapNote",
+    "mapCanvas",
+    "mapDetails"
   ].map((id) => [id, document.getElementById(id)])
 );
 
@@ -112,6 +119,12 @@ let wasRunning = false;
 let activeTab = "search";
 // Cities whose list of providers is open in the results table.
 const expandedCities = new Set();
+// The results are shown as a list or on a map.
+let resultsView = "list";
+let mapView = null;
+let mapPinsKey = "";
+let mapPlaces = new Map();
+let selectedPlaceId = null;
 let toastTimer = null;
 
 // ---------- Dates ----------
@@ -688,23 +701,153 @@ function providersRow(row) {
     return "";
   }
 
-  const canOpen = canOpenBooking(row);
-  const items = row.providers
-    .map((provider, index) => {
-      const zones = provider.groupNames || [];
-      return `<li class="provider">
-        <div class="provider-main">
-          <strong>${escapeHtml(provider.name || "")}</strong>
-          <span class="hint">${escapeHtml(provider.foreaName || "")} · πρώτο ραντεβού ${escapeHtml(
-            formatDay(provider.firstAvailable, true)
-          )}</span>
-        </div>
-        ${canOpen ? zoneButtons(row, zones, index) : `<span>${escapeHtml(zones.join(", "))}</span>`}
-      </li>`;
-    })
-    .join("");
-
+  const items = row.providers.map((provider, index) => providerCard(row, provider, index, false)).join("");
   return `<tr class="detail-row"><td colspan="6"><ul class="providers">${items}</ul></td></tr>`;
+}
+
+// One provider: its name, provider type, first date and time ranges. The map
+// also says which city it is in, which the table already shows.
+function providerCard(row, provider, index, withCity) {
+  const zones = provider.groupNames || [];
+  const details = [
+    withCity ? (row.cityName || "").trim() : "",
+    provider.foreaName || "",
+    `πρώτο ραντεβού ${formatDay(provider.firstAvailable, true)}`
+  ].filter(Boolean);
+
+  return `<li class="provider">
+    <div class="provider-main">
+      <strong>${escapeHtml(provider.name || "")}</strong>
+      <span class="hint">${escapeHtml(details.join(" · "))}</span>
+    </div>
+    ${canOpenBooking(row) ? zoneButtons(row, zones, index) : `<span>${escapeHtml(zones.join(", "))}</span>`}
+  </li>`;
+}
+
+// ---------- Map ----------
+
+// Providers at the same spot, such as two clinics in one building, share a pin.
+function placesOf(rows) {
+  const places = new Map();
+  let withoutPosition = 0;
+
+  for (const row of rows) {
+    (row.providers || []).forEach((provider, index) => {
+      const latitude = Number(provider.coordinate?.latitude);
+      const longitude = Number(provider.coordinate?.longitude);
+      if (!provider.coordinate || !Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+        withoutPosition += 1;
+        return;
+      }
+
+      const id = `${latitude.toFixed(5)},${longitude.toFixed(5)}`;
+      if (!places.has(id)) {
+        places.set(id, { id, latitude, longitude, entries: [] });
+      }
+      places.get(id).entries.push({ row, provider, index });
+    });
+  }
+
+  return { places, withoutPosition };
+}
+
+function renderMapDetails() {
+  const place = mapPlaces.get(selectedPlaceId);
+  elements.mapDetails.innerHTML = place
+    ? `<ul class="providers">${place.entries
+        .map(({ row, provider, index }) => providerCard(row, provider, index, true))
+        .join("")}</ul>`
+    : "";
+}
+
+// Draws the map when it is the view on screen. The map asks OpenStreetMap for
+// its pictures, so nothing is requested until the user opens it.
+function renderMap() {
+  // A hidden map has no size to draw into; it is drawn when it is shown.
+  if (resultsView !== "map" || !elements.mapCanvas.clientWidth) {
+    return;
+  }
+
+  if (!mapView) {
+    mapView = fdMapView.create(elements.mapCanvas, {
+      onSelect: (id) => {
+        selectedPlaceId = id;
+        renderMapDetails();
+      }
+    });
+  }
+
+  const { places, withoutPosition } = placesOf(visibleRows());
+  mapPlaces = places;
+  if (!places.has(selectedPlaceId)) {
+    selectedPlaceId = null;
+  }
+
+  const pins = Array.from(places.values()).map((place) => ({
+    id: place.id,
+    latitude: place.latitude,
+    longitude: place.longitude,
+    label: place.entries.length > 1 ? String(place.entries.length) : "",
+    title: place.entries.map((entry) => entry.provider.name).join(", ")
+  }));
+  if (distanceFrom && pins.length) {
+    pins.push({
+      id: "origin",
+      kind: "origin",
+      latitude: distanceFrom.latitude,
+      longitude: distanceFrom.longitude,
+      title: "Από εδώ μετριέται η απόσταση"
+    });
+  }
+
+  mapView.setPins(pins);
+  mapView.select(selectedPlaceId);
+
+  // The view moves only when the pins change, so it stays where the user put it.
+  const key = pins.map((pin) => pin.id).join("|");
+  if (key !== mapPinsKey) {
+    mapPinsKey = key;
+    mapView.fit();
+  }
+
+  const hasProviders = (currentState.results || []).some((row) => (row.providers || []).length);
+  let note = "";
+  if (!places.size) {
+    note = !(currentState.results || []).length
+      ? "Ο χάρτης γεμίζει μετά από μια σάρωση."
+      : hasProviders
+        ? "Το site δεν έδωσε θέση για κανέναν από αυτούς τους παρόχους, οπότε δεν μπαίνουν στον χάρτη. Δες τους στη λίστα."
+        : "Αυτά τα αποτελέσματα είναι από παλιότερη έκδοση. Κάνε νέα σάρωση για να μπουν στον χάρτη.";
+  } else {
+    note = `Πάτησε μια πινέζα για να δεις τους παρόχους της. ${plural(
+      places.size,
+      "σημείο",
+      "σημεία"
+    )} στον χάρτη.`;
+    if (withoutPosition) {
+      note += ` ${plural(
+        withoutPosition,
+        "πάροχος δεν έχει θέση και φαίνεται",
+        "πάροχοι δεν έχουν θέση και φαίνονται"
+      )} μόνο στη λίστα.`;
+    }
+  }
+  elements.mapNote.textContent = note;
+  renderMapDetails();
+}
+
+function selectResultsView(view) {
+  resultsView = view;
+  for (const [button, name] of [
+    [elements.listViewButton, "list"],
+    [elements.mapViewButton, "map"]
+  ]) {
+    button.classList.toggle("is-active", name === view);
+    button.setAttribute("aria-pressed", String(name === view));
+  }
+  elements.listPanel.hidden = view !== "list";
+  elements.mapPanel.hidden = view !== "map";
+  renderMap();
 }
 
 async function openBooking(button) {
@@ -848,6 +991,7 @@ function renderResults(force = false) {
   renderedResultsKey = key;
 
   const rows = visibleRows();
+  renderMap();
   elements.resultsCount.textContent = results.length ? `(${rows.length})` : "";
   elements.tabCount.textContent = String(results.length);
   elements.tabCount.hidden = !results.length;
@@ -892,6 +1036,9 @@ function selectTab(name, moveFocus = false) {
   }
   for (const panel of document.querySelectorAll("[data-panel]")) {
     panel.hidden = panel.dataset.panel !== name;
+  }
+  if (name === "results") {
+    renderMap();
   }
 }
 
@@ -1391,6 +1538,9 @@ elements.newScanButton.addEventListener("click", () => {
   }
 });
 elements.resultsBody.addEventListener("click", handleResultsClick);
+elements.mapDetails.addEventListener("click", handleResultsClick);
+elements.listViewButton.addEventListener("click", () => selectResultsView("list"));
+elements.mapViewButton.addEventListener("click", () => selectResultsView("map"));
 elements.sortSelect.addEventListener("change", changeSort);
 elements.zipInput.addEventListener("input", () => {
   applyZip();

@@ -169,7 +169,7 @@ function New-PromoBitmap {
   $graphics.DrawPath($panelPen, $panelPath)
 
   $heroPath = New-RoundedRectPath -X 26 -Y 28 -Width 168 -Height 224 -Radius 18
-  $heroBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml("#0F62FE"))
+  $heroBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml("#0B3D20"))
   $graphics.FillPath($heroBrush, $heroPath)
 
   $icon128 = New-IconBitmap 128
@@ -183,8 +183,8 @@ function New-PromoBitmap {
   $whiteBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
   $inkBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml("#0F172A"))
   $mutedBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml("#475569"))
-  $chipBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml("#E8F0FF"))
-  $chipTextBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml("#0F3CA6"))
+  $chipBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml("#DCFCE7"))
+  $chipTextBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml("#166534"))
 
   $graphics.DrawString("Rantevou", $titleFont, $whiteBrush, 44, 165)
   $graphics.DrawString("Radar", $titleFont, $whiteBrush, 44, 188)

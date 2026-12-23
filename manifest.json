@@ -48,7 +48,9 @@
         "page-bridge.js",
         "popup.html",
         "popup.css",
-        "popup.js"
+        "popup.js",
+        "map-view.js",
+        "icons/icon128.png"
       ],
       "matches": [
         "https://www.finddoctors.gov.gr/*"

@@ -8,7 +8,7 @@
 - Promo image:
   `../webstore-assets/small-promo-440x280.png`
 - Screenshots:
-  `../webstore-assets/screenshot-1280x800.png` and `../webstore-assets/screenshot-search-1280x800.png`
+  `../webstore-assets/screenshot-1280x800.png`, `../webstore-assets/screenshot-search-1280x800.png` and `../webstore-assets/screenshot-map-1280x800.png`
 - Store listing text:
   `./STORE-LISTING.md`
 - Privacy policy HTML:
@@ -75,4 +75,5 @@ Also certify all three limited-use statements.
 ## Notes
 
 - If you only want direct install by link, choose `Unlisted`.
+- The map loads its pictures from `tile.openstreetmap.org` when the user opens it. Say so if the review asks about network requests. No user data goes with them.
 - If Google rejects the first submission, the most likely review topics are host permission scope and privacy disclosures, not the packaging itself.

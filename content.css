@@ -14,7 +14,7 @@
   padding: 1px 4px;
   border-radius: 999px;
   color: #ffffff;
-  background: rgba(0, 52, 118, 0.78);
+  background: rgba(5, 46, 22, 0.88);
   font: 600 11px/14px Roboto, Arial, sans-serif;
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -41,7 +41,7 @@
   border-top: 4px solid transparent;
   border-radius: 50%;
   color: #ffffff;
-  background: rgba(0, 52, 118, 0.78);
+  background: rgba(5, 46, 22, 0.88);
   background-clip: padding-box;
   cursor: pointer;
   opacity: 0;
@@ -70,12 +70,12 @@
 }
 
 .fd-city-sweep-dock .fd-city-sweep-renew:hover:not(:disabled) {
-  color: #172033;
-  background-color: #ffbf2f;
+  color: #052e16;
+  background-color: #4ade80;
 }
 
 .fd-city-sweep-dock .fd-city-sweep-renew:focus-visible {
-  outline: 2px solid #ffbf2f;
+  outline: 2px solid #4ade80;
   outline-offset: 1px;
 }
 
@@ -102,8 +102,7 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  color: #172033;
-  background: #ffbf2f;
+  background: transparent;
   box-shadow: 0 3px 8px rgba(2, 12, 27, 0.35);
   cursor: grab;
   touch-action: none;
@@ -112,11 +111,11 @@
 }
 
 #fd-city-sweep-action.fd-city-sweep-action:hover {
-  background: #ffcf5c;
+  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.45), 0 3px 8px rgba(2, 12, 27, 0.35);
 }
 
 #fd-city-sweep-action.fd-city-sweep-action:focus-visible {
-  outline: 3px solid #003476;
+  outline: 3px solid #15803d;
   outline-offset: 2px;
 }
 
@@ -125,10 +124,11 @@
   box-shadow: 0 8px 20px rgba(2, 12, 27, 0.45);
 }
 
-#fd-city-sweep-action.fd-city-sweep-action svg {
-  width: 22px;
-  height: 22px;
-  fill: currentColor;
+#fd-city-sweep-action.fd-city-sweep-action img {
+  display: block;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
   pointer-events: none;
 }
 
@@ -146,7 +146,7 @@
   padding: 12px 14px;
   border-radius: 10px;
   color: #ffffff;
-  background: #003476;
+  background: #052e16;
   box-shadow: 0 12px 32px rgba(2, 12, 27, 0.4);
   font: 500 14px/1.4 Roboto, Arial, sans-serif;
   transform: translateX(-50%);
@@ -234,7 +234,7 @@ html.fd-city-sweep-modal-open body {
   min-height: 54px;
   padding: 8px 10px 8px 18px;
   color: #fff;
-  background: #003476;
+  background: #0b3d20;
 }
 
 .fd-city-sweep-modal__header h2 {

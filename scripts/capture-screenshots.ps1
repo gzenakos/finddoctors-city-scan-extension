@@ -1,8 +1,9 @@
-# Takes the two Chrome Web Store screenshots from the test harness in
+# Takes the three Chrome Web Store screenshots from the test harness in
 # tests/harness: the real window of the extension, showing sample data.
 #
-# Needs Python (to serve the repository) and Edge or Chrome (to take the
-# pictures). The browser runs hidden, with a throwaway profile.
+# Needs Python (to serve the repository), Edge or Chrome (to take the
+# pictures) and a network connection for the map. The browser runs hidden,
+# with a throwaway profile.
 param([int]$Port = 8795)
 
 $ErrorActionPreference = "Stop"
@@ -26,6 +27,7 @@ if (-not $browser) {
 $shots = [ordered]@{
   "open" = "screenshot-1280x800.png"
   "form" = "screenshot-search-1280x800.png"
+  "map" = "screenshot-map-1280x800.png"
 }
 
 $profileDir = Join-Path ([System.IO.Path]::GetTempPath()) ("fd-screenshots-" + [guid]::NewGuid())

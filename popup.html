@@ -250,12 +250,23 @@
         </div>
         <div id="locationStatus" class="hint"></div>
         <div class="hint">
-          <strong>Για να κλείσεις ραντεβού, πάτησε μια μπλε ώρα.</strong> Ανοίγει το «Νέο Ραντεβού» του
+          <strong>Για να κλείσεις ραντεβού, πάτησε μια πράσινη ώρα.</strong> Ανοίγει το «Νέο Ραντεβού» του
           site στον πάροχο με το νωρίτερο ραντεβού, και εκεί πατάς «Δέσμευση». Με το βέλος δίπλα στην
           πόλη βλέπεις όλους τους παρόχους της και διαλέγεις εσύ.
         </div>
 
-        <div class="table-wrap">
+        <div class="view-switch" role="group" aria-label="Προβολή αποτελεσμάτων">
+          <button id="listViewButton" type="button" class="is-active" aria-pressed="true">Λίστα</button>
+          <button id="mapViewButton" type="button" aria-pressed="false">Χάρτης</button>
+        </div>
+
+        <div id="mapPanel" hidden>
+          <div id="mapNote" class="hint"></div>
+          <div id="mapCanvas"></div>
+          <div id="mapDetails" class="map-details"></div>
+        </div>
+
+        <div id="listPanel" class="table-wrap">
           <table id="resultsTable">
             <thead>
               <tr>
@@ -280,6 +291,7 @@
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+    <script src="map-view.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

@@ -53,6 +53,7 @@
         demo=form   opens the window with the form filled in
         demo=scan   also runs a scan
         demo=open   also opens the providers of one city
+        demo=map    runs a scan and shows it on the map, with one pin picked
     -->
     <button class="mat-mini-fab home">home</button>
     <section class="login-div">
@@ -249,6 +250,13 @@
             await wait(200);
             if (demo === "open") {
               page.querySelectorAll(".row-toggle")[1]?.click();
+            }
+            if (demo === "map") {
+              page.getElementById("mapViewButton").click();
+              // Give the map pictures time to arrive.
+              await wait(2500);
+              page.querySelector(".map__pin")?.click();
+              page.getElementById("mapCanvas").scrollIntoView({ block: "start" });
             }
           }
           document.title = "ready";

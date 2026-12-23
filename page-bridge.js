@@ -724,7 +724,9 @@
           foreaId: forea.id,
           foreaName: forea.name,
           firstAvailable: availability.firstAvailable,
-          groupNames: availability.groupNames
+          groupNames: availability.groupNames,
+          // For the map. Null when the site gave no position.
+          coordinate: provider.coordinate
         });
         foreaState.providerMatches += 1;
         cityState.providerMatches += 1;
