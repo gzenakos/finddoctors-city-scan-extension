@@ -16,7 +16,7 @@ const DOCK_HEIGHT = BUTTON_SIZE + 25;
 const ACTIVITY_KEY = "fdCitySweepLastActivity";
 const API_PATH = "/p-appointment/api/";
 // How long the site keeps a session that sends nothing to its server. Measured
-// on 23/12/2026: a session was alive after 6.3 idle minutes and gone after
+// on 23/12/2026: a session was alive after 6.5 idle minutes and gone after
 // 7.0. The clock counts from the longest time seen to be safe, so it never
 // promises more than the site gives.
 const SESSION_IDLE_MINUTES = 6;
@@ -98,7 +98,16 @@ function openCitySweepModal(trigger) {
   iframe.src = chrome.runtime.getURL("popup.html?embedded=1");
   iframe.setAttribute("allow", "geolocation; clipboard-write");
 
-  header.append(title, closeButton);
+  // The window covers the round button and its clock, so the clock and the
+  // renew button are shown in its header too.
+  const session = document.createElement("div");
+  session.className = "fd-city-sweep-modal__session";
+  const clock = document.createElement("span");
+  clock.className = "fd-city-sweep-clock";
+  clock.title = CLOCK_LABEL;
+  session.append(clock, createRenewButton());
+
+  header.append(title, session, closeButton);
   surface.append(header, iframe);
   modal.append(surface);
   modal.addEventListener("click", (event) => {
@@ -110,6 +119,7 @@ function openCitySweepModal(trigger) {
   document.body.appendChild(modal);
   document.documentElement.classList.add("fd-city-sweep-modal-open");
   document.addEventListener("keydown", handleModalKeydown);
+  renderClock();
   closeButton.focus();
 }
 
@@ -199,9 +209,11 @@ function watchActivity() {
     .catch(() => {});
 }
 
+// Draws every clock on the page: the one under the round button and, while
+// the window is open, the one in its header.
 function renderClock() {
-  const clock = document.querySelector(`#${DOCK_ID} .fd-city-sweep-clock`);
-  if (!clock) {
+  const clocks = document.querySelectorAll(".fd-city-sweep-clock");
+  if (!clocks.length) {
     window.clearInterval(clockTimer);
     clockTimer = null;
     return;
@@ -213,25 +225,28 @@ function renderClock() {
   const minutes = Math.floor(leftSeconds / 60);
   const seconds = leftSeconds % 60;
 
+  let text = `${minutes}:${String(seconds).padStart(2, "0")}`;
   if (expired) {
-    clock.textContent = "Έληξε";
+    text = "Έληξε";
   } else if (!lastActivityAt) {
     // Nothing seen yet, so there is no time to show.
-    clock.textContent = "–:––";
-  } else {
-    clock.textContent = `${minutes}:${String(seconds).padStart(2, "0")}`;
+    text = "–:––";
   }
-  clock.classList.toggle("is-low", leftSeconds > 60 && leftSeconds <= 120);
-  clock.classList.toggle("is-over", expired || (leftSeconds > 0 && leftSeconds <= 60));
+  for (const clock of clocks) {
+    clock.textContent = text;
+    clock.classList.toggle("is-low", leftSeconds > 60 && leftSeconds <= 120);
+    clock.classList.toggle("is-over", expired || (leftSeconds > 0 && leftSeconds <= 60));
+  }
 
-  // Once the time is up the renew button stays in sight and says what it will
+  // Once the time is up a renew button stays in sight and says what it will
   // do: it tries once more and, if the session is gone, opens the sign-in page.
-  const renew = document.querySelector(`#${DOCK_ID} .fd-city-sweep-renew`);
-  if (renew && renew.classList.contains("is-needed") !== expired) {
-    renew.classList.toggle("is-needed", expired);
-    const label = expired ? RENEW_LABEL_EXPIRED : RENEW_LABEL;
-    renew.title = label;
-    renew.setAttribute("aria-label", label);
+  for (const renew of document.querySelectorAll(".fd-city-sweep-renew")) {
+    if (renew.classList.contains("is-needed") !== expired) {
+      renew.classList.toggle("is-needed", expired);
+      const label = expired ? RENEW_LABEL_EXPIRED : RENEW_LABEL;
+      renew.title = label;
+      renew.setAttribute("aria-label", label);
+    }
   }
 }
 
@@ -259,8 +274,7 @@ function createFloatingButton() {
 
   const clock = document.createElement("span");
   clock.className = "fd-city-sweep-clock";
-  clock.title =
-    "Ελάχιστος χρόνος ως τη λήξη της συνεδρίας αν δεν κάνεις καμία ενέργεια. Το site μπορεί να δώσει λίγα λεπτά ακόμα. Ανανεώνεται όταν το site επικοινωνεί με τον server, π.χ. σε αναζήτηση ή αλλαγή σελίδας, όχι με κίνηση του ποντικιού.";
+  clock.title = CLOCK_LABEL;
 
   const button = document.createElement("button");
   button.id = ACTION_ID;
@@ -360,6 +374,16 @@ function createFloatingButton() {
   });
 
   // Shown only while the pointer is on the clock, or on keyboard focus.
+  dock.append(button, clock, createRenewButton());
+  return dock;
+}
+
+const CLOCK_LABEL =
+  "Ελάχιστος χρόνος ως τη λήξη της συνεδρίας αν δεν κάνεις καμία ενέργεια. Το site μπορεί να δώσει λίγο ακόμα. Ανανεώνεται όταν το site επικοινωνεί με τον server, π.χ. σε αναζήτηση ή αλλαγή σελίδας, όχι με κίνηση του ποντικιού.";
+
+// The round button that renews the session. There is one under the clock of
+// the round button and one in the header of the window.
+function createRenewButton() {
   const renew = document.createElement("button");
   renew.type = "button";
   renew.className = "fd-city-sweep-renew";
@@ -376,9 +400,7 @@ function createFloatingButton() {
     event.stopPropagation();
     renewSession(renew);
   });
-
-  dock.append(button, clock, renew);
-  return dock;
+  return renew;
 }
 
 const RENEW_LABEL =
@@ -582,6 +604,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       });
 
     return true;
+  }
+
+  if (message?.type === "FD_SET_WIDE") {
+    // The window asks for more room while it shows the map.
+    document
+      .querySelector(`#${MODAL_ID} .fd-city-sweep-modal__surface`)
+      ?.classList.toggle("is-wide", Boolean(message.wide));
+    sendResponse({ ok: true });
+    return false;
   }
 
   if (message?.type === "FD_OPEN_BOOKING") {

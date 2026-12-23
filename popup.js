@@ -94,8 +94,7 @@ const elements = Object.fromEntries(
     "listPanel",
     "mapPanel",
     "mapNote",
-    "mapCanvas",
-    "mapDetails"
+    "mapCanvas"
   ].map((id) => [id, document.getElementById(id)])
 );
 
@@ -770,9 +769,11 @@ function placesOf(rows) {
   return { places, withoutPosition };
 }
 
-function renderMapDetails() {
-  const place = mapPlaces.get(selectedPlaceId);
-  elements.mapDetails.innerHTML = place
+// What the window of a pin shows: the providers at that spot, each with its
+// buttons for booking.
+function placePopupHtml(id) {
+  const place = mapPlaces.get(id);
+  return place
     ? `<ul class="providers">${place.entries
         .map(({ row, provider, index }) => providerCard(row, provider, index, true))
         .join("")}</ul>`
@@ -791,8 +792,8 @@ function renderMap() {
     mapView = fdMapView.create(elements.mapCanvas, {
       onSelect: (id) => {
         selectedPlaceId = id;
-        renderMapDetails();
-      }
+      },
+      renderPopup: placePopupHtml
     });
   }
 
@@ -838,7 +839,7 @@ function renderMap() {
         ? "Το site δεν έδωσε θέση για κανέναν από αυτούς τους παρόχους, οπότε δεν μπαίνουν στον χάρτη. Δες τους στη λίστα."
         : "Αυτά τα αποτελέσματα είναι από παλιότερη έκδοση. Κάνε νέα σάρωση για να μπουν στον χάρτη.";
   } else {
-    note = `Πάτησε μια πινέζα για να δεις τους παρόχους της. ${plural(
+    note = `Πάτησε μια πινέζα για να δεις τους παρόχους της και να κλείσεις ραντεβού. ${plural(
       places.size,
       "σημείο",
       "σημεία"
@@ -855,7 +856,6 @@ function renderMap() {
     }
   }
   elements.mapNote.textContent = note;
-  renderMapDetails();
 }
 
 function selectResultsView(view) {
@@ -869,7 +869,20 @@ function selectResultsView(view) {
   }
   elements.listPanel.hidden = view !== "list";
   elements.mapPanel.hidden = view !== "map";
+  syncWindowWidth();
   renderMap();
+}
+
+// A form and a list read best in a narrow window, while a map wants room. So
+// the window on the page grows while the map is on screen, and only then.
+let windowIsWide = false;
+function syncWindowWidth() {
+  const wide = isEmbedded && activeTab === "results" && resultsView === "map";
+  if (wide === windowIsWide || !currentTab?.id) {
+    return;
+  }
+  windowIsWide = wide;
+  chrome.tabs.sendMessage(currentTab.id, { type: "FD_SET_WIDE", wide }).catch(() => {});
 }
 
 async function openBooking(button) {
@@ -1038,6 +1051,7 @@ function selectTab(name, moveFocus = false) {
   for (const panel of document.querySelectorAll("[data-panel]")) {
     panel.hidden = panel.dataset.panel !== name;
   }
+  syncWindowWidth();
   if (name === "results") {
     renderMap();
   }
@@ -1539,7 +1553,7 @@ elements.newScanButton.addEventListener("click", () => {
   }
 });
 elements.resultsBody.addEventListener("click", handleResultsClick);
-elements.mapDetails.addEventListener("click", handleResultsClick);
+elements.mapCanvas.addEventListener("click", handleResultsClick);
 elements.listViewButton.addEventListener("click", () => selectResultsView("list"));
 elements.mapViewButton.addEventListener("click", () => selectResultsView("map"));
 elements.sortSelect.addEventListener("change", changeSort);

@@ -107,7 +107,9 @@ const fdMapView = (() => {
     return tiles;
   }
 
-  function create(container, { onSelect } = {}) {
+  // onSelect(id) is told which pin was picked, or null when its window is
+  // closed. renderPopup(id) gives the HTML shown in the window of a pin.
+  function create(container, { onSelect, renderPopup } = {}) {
     const hasTiles = Boolean(TILE_KEY);
     const sharp = (globalThis.devicePixelRatio || 1) > 1;
     // Geoapify's free plan asks for its name on the map, next to OpenStreetMap's.
@@ -119,6 +121,12 @@ const fdMapView = (() => {
     container.innerHTML = `
       <div class="map__tiles" aria-hidden="true"></div>
       <div class="map__pins"></div>
+      <div class="map__popup" hidden>
+        <div class="map__popup-box" role="dialog" aria-label="Πάροχοι σε αυτό το σημείο">
+          <button type="button" class="map__popup-close" aria-label="Κλείσιμο" title="Κλείσιμο">×</button>
+          <div class="map__popup-body"></div>
+        </div>
+      </div>
       <div class="map__controls">
         <button type="button" data-zoom="1" aria-label="Μεγέθυνση" title="Μεγέθυνση">+</button>
         <button type="button" data-zoom="-1" aria-label="Σμίκρυνση" title="Σμίκρυνση">−</button>
@@ -128,6 +136,9 @@ const fdMapView = (() => {
 
     const tileLayer = container.querySelector(".map__tiles");
     const pinLayer = container.querySelector(".map__pins");
+    const popup = container.querySelector(".map__popup");
+    const popupBody = container.querySelector(".map__popup-body");
+    const popupBox = container.querySelector(".map__popup-box");
     const tileImages = new Map();
     let centre = { latitude: 37.98, longitude: 23.73 };
     let zoom = 10;
@@ -173,7 +184,28 @@ const fdMapView = (() => {
           place.y - middle.y + height / 2
         )}px)`;
         pin.element.classList.toggle("is-selected", pin.id === selectedId);
+        // The window of the picked pin travels with it.
+        if (pin.id === selectedId) {
+          popup.style.transform = pin.element.style.transform;
+        }
       }
+    }
+
+    // Fills the window of the picked pin, or puts it away when none is picked.
+    function showPopup() {
+      const html = selectedId === null ? "" : renderPopup?.(selectedId) || "";
+      popupBody.innerHTML = html;
+      popup.hidden = !html;
+      // The window fits between the top of the map and its pin.
+      popupBox.style.maxHeight = `${Math.max(180, size().height - 110)}px`;
+    }
+
+    // Moves the map so that a pin sits low in the middle, with room above it
+    // for its window.
+    function makeRoomFor(pin) {
+      const { height } = size();
+      const place = project(pin.latitude, pin.longitude, zoom);
+      centre = unproject(place.x, place.y - (height / 2 - 44), zoom);
     }
 
     function setZoom(next) {
@@ -199,8 +231,10 @@ const fdMapView = (() => {
           element.textContent = pin.label || "";
           element.addEventListener("click", () => {
             selectedId = pin.id;
-            draw();
             onSelect?.(pin.id);
+            makeRoomFor(pin);
+            showPopup();
+            draw();
           });
         }
         pinLayer.appendChild(element);
@@ -210,6 +244,7 @@ const fdMapView = (() => {
       if (!pins.some((pin) => pin.id === selectedId)) {
         selectedId = null;
       }
+      showPopup();
       draw();
     }
 
@@ -226,7 +261,7 @@ const fdMapView = (() => {
     // Dragging moves the map. Pins and controls keep their own clicks.
     let drag = null;
     container.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0 || event.target.closest(".map__pin, .map__controls, .map__credit")) {
+      if (event.button !== 0 || event.target.closest(".map__pin, .map__controls, .map__credit, .map__popup")) {
         return;
       }
       const middle = project(centre.latitude, centre.longitude, zoom);
@@ -255,9 +290,15 @@ const fdMapView = (() => {
     container.addEventListener("pointercancel", endDrag);
 
     container.addEventListener("dblclick", (event) => {
-      if (!event.target.closest(".map__pin, .map__controls, .map__credit")) {
+      if (!event.target.closest(".map__pin, .map__controls, .map__credit, .map__popup")) {
         setZoom(zoom + 1);
       }
+    });
+    container.querySelector(".map__popup-close").addEventListener("click", () => {
+      selectedId = null;
+      onSelect?.(null);
+      showPopup();
+      draw();
     });
     container.querySelector(".map__controls").addEventListener("click", (event) => {
       const step = Number(event.target.closest("[data-zoom]")?.dataset.zoom);
@@ -266,12 +307,34 @@ const fdMapView = (() => {
       }
     });
 
+    // The window around the map can change size, and the map follows.
+    if (globalThis.ResizeObserver) {
+      let lastSize = "";
+      new ResizeObserver(() => {
+        const { width, height } = size();
+        const now = `${width}x${height}`;
+        if (width && height && now !== lastSize) {
+          const first = !lastSize;
+          lastSize = now;
+          if (!first) {
+            const picked = pins.find((pin) => pin.id === selectedId);
+            if (picked) {
+              makeRoomFor(picked);
+            }
+            showPopup();
+            draw();
+          }
+        }
+      }).observe(container);
+    }
+
     return {
       setPins,
       fit,
       draw,
       select(id) {
-        selectedId = id;
+        selectedId = pins.some((pin) => pin.id === id) ? id : null;
+        showPopup();
         draw();
       }
     };

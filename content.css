@@ -234,6 +234,11 @@ html.fd-city-sweep-modal-open body {
   box-shadow: 0 24px 70px rgba(2, 12, 27, 0.45);
 }
 
+/* The map wants room, so the window is wider while it shows one. */
+.fd-city-sweep-modal__surface.is-wide {
+  width: min(1100px, 100%);
+}
+
 .fd-city-sweep-modal__header {
   display: flex;
   align-items: center;
@@ -249,6 +254,77 @@ html.fd-city-sweep-modal-open body {
   margin: 0;
   color: inherit;
   font: 600 18px/1.2 Roboto, Arial, sans-serif;
+}
+
+/* The session clock and its renew button, next to the close button. */
+.fd-city-sweep-modal__session {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.fd-city-sweep-modal__session .fd-city-sweep-clock {
+  min-width: 52px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.16);
+  font: 600 13px/16px Roboto, Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  cursor: default;
+}
+
+.fd-city-sweep-modal__session .fd-city-sweep-clock.is-low {
+  color: #172033;
+  background: #ffbf2f;
+}
+
+.fd-city-sweep-modal__session .fd-city-sweep-clock.is-over {
+  background: #c62828;
+}
+
+.fd-city-sweep-modal__session .fd-city-sweep-renew {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+}
+
+.fd-city-sweep-modal__session .fd-city-sweep-renew svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.fd-city-sweep-modal__session .fd-city-sweep-renew:hover:not(:disabled) {
+  color: #052e16;
+  background: #4ade80;
+}
+
+.fd-city-sweep-modal__session .fd-city-sweep-renew:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 1px;
+}
+
+.fd-city-sweep-modal__session .fd-city-sweep-renew.is-needed {
+  background: #c62828;
+}
+
+.fd-city-sweep-modal__session .fd-city-sweep-renew.is-busy svg {
+  animation: fd-city-sweep-spin 0.8s linear infinite;
 }
 
 .fd-city-sweep-modal__close {
