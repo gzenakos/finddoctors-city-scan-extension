@@ -1288,6 +1288,36 @@ function renderStatus() {
   showBanner(elements.warningText, status === "done" ? failureWarning(currentState.summary) : "");
 }
 
+// What the window shows when no scan can start from the tab it belongs to: none
+// of the search form, and the results only if an earlier scan left some. Null
+// when a scan can start or is running, and then everything shows.
+function blockedView(tab, embedded, running, hasResults) {
+  if (embedded || running || isAppTab(tab)) {
+    return null;
+  }
+  return { results: hasResults };
+}
+
+// Away from the site, or before sign-in, a form that cannot be sent is only
+// noise next to the notice that says what to do. So it is put away.
+function renderAvailability() {
+  const view = blockedView(
+    currentTab,
+    isEmbedded,
+    isRunning(),
+    (currentState.results || []).length > 0
+  );
+  elements.tabSearch.parentElement.hidden = Boolean(view);
+  if (!view) {
+    return;
+  }
+  for (const panel of document.querySelectorAll("[data-panel]")) {
+    panel.hidden = !(panel.dataset.panel === "results" && view.results);
+  }
+  // A new scan starts from the form, which is not there.
+  elements.newScanButton.disabled = true;
+}
+
 function render() {
   // A scan that just finished may know the postal code the user asked for.
   if (rememberZipPoints() && elements.sortSelect.value === "zip") {
@@ -1296,6 +1326,7 @@ function render() {
   renderStatus();
   renderGroupFilter();
   renderResults();
+  renderAvailability();
 }
 
 function renderNotice(text) {

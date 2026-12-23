@@ -62,7 +62,8 @@ const FUNCTIONS = [
   "isSiteTab",
   "isAppTab",
   "isSignInTab",
-  "siteTabToShow"
+  "siteTabToShow",
+  "blockedView"
 ];
 
 const popup = vm.runInNewContext(
@@ -354,4 +355,25 @@ test("asking for the site prefers a tab of it that is already open", () => {
 test("the site is opened at its sign-in page, not at its bare address", () => {
   const address = popup.SIGN_IN_URL;
   assert.equal(address, "https://www.finddoctors.gov.gr/p-appointment/#/patients/patients-login");
+});
+
+test("the search form is put away where no scan can start", () => {
+  const site = "https://www.finddoctors.gov.gr/p-appointment/";
+  const menu = { id: 1, url: `${site}#/patients/main-menu` };
+  const signIn = { id: 2, url: `${site}#/patients/patients-login` };
+  const other = { id: 3, url: "chrome://extensions/" };
+  const plain = (value) => JSON.parse(JSON.stringify(value));
+
+  // Away from the site and before sign-in only the notice is left, plus the
+  // results of an earlier scan when there are some.
+  assert.deepEqual(plain(popup.blockedView(other, false, false, false)), { results: false });
+  assert.deepEqual(plain(popup.blockedView(other, false, false, true)), { results: true });
+  assert.deepEqual(plain(popup.blockedView(signIn, false, false, false)), { results: false });
+  assert.deepEqual(plain(popup.blockedView(null, false, false, false)), { results: false });
+
+  // Everything shows inside the application, in the window on the page, and
+  // while a scan that started elsewhere is still running.
+  assert.equal(popup.blockedView(menu, false, false, false), null);
+  assert.equal(popup.blockedView(other, true, false, false), null);
+  assert.equal(popup.blockedView(other, false, true, false), null);
 });
