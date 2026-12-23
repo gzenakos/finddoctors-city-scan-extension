@@ -1606,15 +1606,27 @@ for (const [name, input, items] of [
       input.placeholder = hint;
     }
   };
-  input.addEventListener("focus", () => {
+  const stepAside = () => {
     const item = comboItem(input, items());
     if (item && normalizeText(item.name) === normalizeText(input.value)) {
       input.dataset.previous = item.name;
       input.placeholder = item.name;
       input.value = "";
-    } else {
+      return true;
+    }
+    return false;
+  };
+  input.addEventListener("focus", () => {
+    if (!stepAside() && input.value) {
       // Text that names nothing yet is kept, selected for typing over.
       input.select();
+    }
+  });
+  // After a pick the field still has the keyboard, so a click on it or on its
+  // arrow is no new entry. It asks for the list again all the same.
+  input.addEventListener("pointerdown", () => {
+    if (document.activeElement === input) {
+      stepAside();
     }
   });
   input.addEventListener("blur", putBack);

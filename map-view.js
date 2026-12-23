@@ -10,9 +10,9 @@ const fdMapView = (() => {
   const MAX_ZOOM = 18;
   const TILE_URL = "https://maps.geoapify.com/v1/tile/osm-carto/{z}/{x}/{y}{sharp}.png?apiKey={key}";
   // The API key of this project at Geoapify (myprojects.geoapify.com). It
-  // travels in the address of every tile, so it is not a secret. While it is
-  // empty the map asks for no tiles and shows the pins on a plain background.
-  const TILE_KEY = "";
+  // travels in the address of every tile, so it is not a secret. Without it
+  // the map asks for no tiles and shows the pins on a plain background.
+  const TILE_KEY = "599431d3f2e44438b8045ca8f5237491";
 
   // The address of one tile, or nothing when there is no key to ask with. A
   // sharp tile has twice the dots for the same area, for dense screens.
