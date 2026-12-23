@@ -77,5 +77,5 @@ Declare these accurately in the dashboard:
 ## Before submitting
 
 - Review the Greek text in the listing and adjust phrasing if needed.
-- Replace the contact placeholder in `webstore/privacy-policy-template.html`.
-- Host the privacy policy at a public URL.
+- The privacy policy is public at `https://gzenakos.github.io/finddoctors-city-scan-extension/webstore/`. GitHub Pages serves `webstore/index.html` from the `main` branch, so a change to that file goes live with the next push. Keep `webstore/privacy-policy-template.html` the same as it.
+- Paste that address in the `Privacy policy URL` field.

@@ -5,7 +5,8 @@ This folder contains the non-code materials for a Chrome Web Store submission.
 ## Files
 
 - `STORE-LISTING.md`: draft listing text, permissions justification, and test instructions
-- `privacy-policy-template.html`: privacy policy template to edit and publish on a public URL
+- `index.html`: the privacy policy, public at `https://gzenakos.github.io/finddoctors-city-scan-extension/webstore/` through GitHub Pages
+- `privacy-policy-template.html`: the same text, kept as a copy
 
 ## Generated assets
 

@@ -16,9 +16,9 @@
 
 ## Before opening the Chrome Developer Dashboard
 
-1. Replace the contact placeholder in `privacy-policy-template.html`.
-2. Publish that HTML file at a public HTTPS URL.
-3. Keep the final public URL ready for the `Privacy policy URL` field.
+1. Check that `index.html` in this folder says what the extension does now. GitHub Pages serves it from the `main` branch, so a push publishes it.
+2. Open `https://gzenakos.github.io/finddoctors-city-scan-extension/webstore/` and confirm that it shows the current text.
+3. Use that address for the `Privacy policy URL` field.
 
 ## Privacy form values
 
@@ -66,7 +66,7 @@ Also certify all three limited-use statements.
 4. Fill Store Listing using `STORE-LISTING.md`.
 5. Fill Privacy using the text above.
 6. Upload the promo image and screenshot.
-7. Paste the public privacy-policy URL.
+7. Paste the privacy policy URL: `https://gzenakos.github.io/finddoctors-city-scan-extension/webstore/`
 8. Set visibility:
    - `Unlisted` for direct-link sharing without a public listing
    - `Public` for a normal public listing
