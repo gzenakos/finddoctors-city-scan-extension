@@ -1,6 +1,11 @@
 const SITE_URL = "https://www.finddoctors.gov.gr/p-appointment/";
 const CONFIG_KEY = "fdCitySweepConfig";
 const LOOKUPS_KEY = "fdCitySweepLookups";
+const ZIP_KEY = "fdCitySweepZip";
+const ZIP_POINTS_KEY = "fdCitySweepZipPoints";
+// A postal code that no provider has is placed at the centre of the known
+// codes that share at least this many leading digits with it.
+const ZIP_MIN_PREFIX = 3;
 const LOOKUPS_TTL_MS = 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ACTIVE_STATUSES = new Set(["starting", "running", "cancelling"]);
@@ -12,11 +17,9 @@ const DEFAULT_CONFIG = {
   specialityId: null,
   prefectureId: null,
   foreaIds: null,
-  rangePreset: "120",
+  rangePreset: "60",
   startDate: "",
   endDate: "",
-  delayMs: 0,
-  parallelRequests: 4,
   isCovid: false,
   isAfternoon: false
 };
@@ -47,8 +50,6 @@ const elements = Object.fromEntries(
     "endDate",
     "isAfternoon",
     "isCovid",
-    "parallelRequests",
-    "delayMs",
     "formError",
     "runButton",
     "cancelButton",
@@ -56,13 +57,20 @@ const elements = Object.fromEntries(
     "progressTitle",
     "durationText",
     "progressBar",
+    "progressFill",
+    "progressPercent",
+    "progressProviders",
+    "progressCities",
     "progressText",
+    "toast",
     "messageText",
     "warningText",
     "resultsCount",
     "exportButton",
     "groupNameSelect",
     "sortSelect",
+    "zipField",
+    "zipInput",
     "locationStatus",
     "resultsTable",
     "resultsBody"
@@ -75,9 +83,17 @@ let lookups = { specialities: [], foreis: [], prefectures: [] };
 let selectedForeaIds = new Set();
 let rangePreset = DEFAULT_CONFIG.rangePreset;
 let userLocation = null;
+// Postal code -> [latitude, longitude], collected from every scan so far.
+let zipPoints = {};
+let zipPointsRequestId = null;
+// The point distances are measured from: the user's position or a postal code.
+let distanceFrom = null;
 let durationTimer = null;
 let renderedResultsKey = "";
 let renderedGroupsKey = null;
+let shownPercent = { requestId: null, value: 0 };
+let wasRunning = false;
+let toastTimer = null;
 
 // ---------- Dates ----------
 
@@ -109,6 +125,8 @@ function rangeForPreset(preset, now = new Date()) {
       return [startOfNextWeek(now), endOfDay(addDays(startOfNextWeek(now), 13))];
     case "30":
       return [now, addDays(now, 30)];
+    case "60":
+      return [now, addDays(now, 60)];
     case "120":
       return [now, addDays(now, 120)];
     default:
@@ -195,7 +213,7 @@ function distanceKm(from, to) {
 }
 
 function rowDistanceKm(row) {
-  if (!userLocation || !Array.isArray(row.points)) {
+  if (!distanceFrom || !Array.isArray(row.points)) {
     return null;
   }
 
@@ -204,7 +222,7 @@ function rowDistanceKm(row) {
     if (!Number.isFinite(point?.latitude) || !Number.isFinite(point?.longitude)) {
       continue;
     }
-    const candidate = distanceKm(userLocation, point);
+    const candidate = distanceKm(distanceFrom, point);
     if (best === null || candidate < best) {
       best = candidate;
     }
@@ -300,8 +318,6 @@ function fillForm(config) {
     applyRangePreset(rangeForPreset(merged.rangePreset) ? merged.rangePreset : DEFAULT_CONFIG.rangePreset);
   }
 
-  elements.delayMs.value = merged.delayMs;
-  elements.parallelRequests.value = merged.parallelRequests;
   elements.isCovid.checked = Boolean(merged.isCovid);
   elements.isAfternoon.checked = Boolean(merged.isAfternoon);
 }
@@ -311,14 +327,14 @@ function readForm() {
 
   return {
     specialityId: Number(elements.specialitySelect.value) || null,
+    specialityName: elements.specialitySelect.selectedOptions[0]?.textContent || "",
     prefectureId: Number(elements.prefectureSelect.value) || null,
+    prefectureName: elements.prefectureSelect.selectedOptions[0]?.textContent || "",
     foreaIds: foreas.map((forea) => forea.id),
     foreas: foreas.map((forea) => ({ id: forea.id, name: forea.name })),
     rangePreset,
     startDate: elements.startDate.value,
     endDate: elements.endDate.value,
-    delayMs: Math.max(0, Number(elements.delayMs.value) || 0),
-    parallelRequests: Math.min(6, Math.max(1, Number(elements.parallelRequests.value) || 4)),
     isCovid: elements.isCovid.checked,
     isAfternoon: elements.isAfternoon.checked
   };
@@ -413,7 +429,7 @@ function visibleRows() {
   const sortBy = elements.sortSelect.value;
   if (sortBy === "date") {
     rows.sort(byOptional((row) => row.firstAvailable || null));
-  } else if (sortBy === "distance" && userLocation) {
+  } else if ((sortBy === "distance" || sortBy === "zip") && distanceFrom) {
     rows.sort(byOptional((row) => row.distanceKm));
   } else {
     rows.sort(byCityName);
@@ -423,7 +439,7 @@ function visibleRows() {
 
 function emptyResultsText() {
   if ((currentState.results || []).length) {
-    return "Καμία πόλη δεν ταιριάζει με την επιλεγμένη ομάδα ωρών.";
+    return "Καμία πόλη δεν ταιριάζει με την επιλεγμένη ζώνη ωρών.";
   }
   if (isRunning()) {
     return "Η σάρωση τρέχει. Οι πόλεις εμφανίζονται εδώ μόλις βρεθούν.";
@@ -432,6 +448,235 @@ function emptyResultsText() {
     return "Δεν βρέθηκαν πόλεις με ελεύθερα ραντεβού.";
   }
   return "Δεν έχει γίνει σάρωση ακόμα.";
+}
+
+const COPY_ICON =
+  '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-1a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1"/></svg>';
+
+// The date is a button: one click copies it as dd/mm/yyyy.
+function dateCell(value) {
+  if (!value) {
+    return "-";
+  }
+
+  const day = formatDay(value);
+  return `<button type="button" class="copy-date" data-copy="${escapeHtml(day)}" title="Αντιγραφή ημερομηνίας" aria-label="Αντιγραφή ημερομηνίας ${escapeHtml(
+    day
+  )}">${escapeHtml(formatDay(value, true))}${COPY_ICON}</button>`;
+}
+
+// A time range is a button when the result can be opened in the site's own
+// search: the scan kept its providers and no scan is running.
+function zoneCell(row) {
+  const zones = row.groupNames || [];
+  if (!zones.length) {
+    return "-";
+  }
+
+  const canOpen =
+    Array.isArray(row.providers) && row.providers.length && !isRunning() && isSiteTab(currentTab);
+  if (!canOpen) {
+    return escapeHtml(zones.join(", "));
+  }
+
+  return `<div class="zone-list">${zones
+    .map(
+      (zone) =>
+        `<button type="button" class="zone-chip" data-city-id="${escapeHtml(
+          String(row.cityId)
+        )}" data-zone="${escapeHtml(zone)}" title="Άνοιγμα στο «Νέο Ραντεβού» του site">${escapeHtml(
+          zone
+        )}</button>`
+    )
+    .join("")}</div>`;
+}
+
+// The site's search form accepts dates up to this many days ahead.
+const SITE_MAX_DAYS_AHEAD = 60;
+
+async function openBooking(button) {
+  const row = (currentState.results || []).find(
+    (candidate) => String(candidate.cityId) === button.dataset.cityId
+  );
+  const zone = button.dataset.zone;
+  // The providers are already sorted by their first available date.
+  const provider = (row?.providers || []).find((candidate) =>
+    (candidate.groupNames || []).includes(zone)
+  );
+  if (!provider) {
+    showToast("Δεν βρέθηκε πάροχος για αυτή τη ζώνη ωρών.");
+    return;
+  }
+
+  const firstDay = new Date(provider.firstAvailable).getTime();
+  if (firstDay > Date.now() + SITE_MAX_DAYS_AHEAD * DAY_MS) {
+    showToast(
+      `Το site ανοίγει ραντεβού ως ${SITE_MAX_DAYS_AHEAD} ημέρες μπροστά. Εδώ το πρώτο είναι στις ${formatDay(
+        provider.firstAvailable
+      )}.`
+    );
+    return;
+  }
+
+  const config = currentState.config || {};
+  const nameOf = (items, id) => items.find((item) => item.id === id)?.name || "";
+  const target = {
+    foreaName: provider.foreaName,
+    specialityName: config.specialityName || nameOf(lookups.specialities, config.specialityId),
+    prefectureName: config.prefectureName || nameOf(lookups.prefectures, config.prefectureId),
+    // The row for providers without a city has no city to search for.
+    cityName: row.cityId === -1 ? "" : row.cityName,
+    isAfternoon: Boolean(config.isAfternoon),
+    isCovid: Boolean(config.isCovid),
+    providerName: provider.name,
+    zone
+  };
+
+  let response = null;
+  try {
+    response = await chrome.tabs.sendMessage(currentTab.id, { type: "FD_OPEN_BOOKING", target });
+  } catch {
+    response = null;
+  }
+
+  if (!response?.ok) {
+    showToast("Η σελίδα δεν απαντά. Ανανέωσέ τη και δοκίμασε ξανά.");
+    return;
+  }
+
+  // The embedded window is closed by the page. The results stay saved.
+  if (!isEmbedded) {
+    window.close();
+  }
+}
+
+function showToast(text) {
+  elements.toast.textContent = text;
+  elements.toast.hidden = false;
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    elements.toast.hidden = true;
+  }, 2000);
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // The embedded window may not be allowed to use the clipboard API, so
+    // fall back to copying a selection.
+    const field = document.createElement("textarea");
+    field.value = text;
+    field.setAttribute("readonly", "");
+    field.style.position = "fixed";
+    field.style.opacity = "0";
+    document.body.appendChild(field);
+    field.select();
+    let copied = false;
+    try {
+      copied = document.execCommand("copy");
+    } catch {
+      copied = false;
+    }
+    field.remove();
+    return copied;
+  }
+}
+
+// Reads a date someone typed or copied: 30/12/2026, 30.12.2026, 30-12-2026 or
+// 2026-12-30, with an optional time such as 09:30.
+function parseDateText(text) {
+  const value = String(text || "").trim();
+  const time = value.match(/(?:^|[\sT,])(\d{1,2}):(\d{2})/);
+  let match = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  let year;
+  let month;
+  let day;
+
+  if (match) {
+    [, year, month, day] = match.map(Number);
+  } else {
+    match = value.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})/);
+    if (!match) {
+      return null;
+    }
+    [, day, month, year] = match.map(Number);
+  }
+
+  const date = new Date(year, month - 1, day);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return null;
+  }
+
+  const hours = time ? Number(time[1]) : null;
+  const minutes = time ? Number(time[2]) : null;
+  const hasTime = time && hours < 24 && minutes < 60;
+  return { date, hours: hasTime ? hours : null, minutes: hasTime ? minutes : null };
+}
+
+async function copyInputDate(input) {
+  if (!input.value) {
+    showToast("Το πεδίο δεν έχει ημερομηνία.");
+    return;
+  }
+
+  const day = formatDay(input.value);
+  const copied = await copyText(day);
+  showToast(copied ? `Αντιγράφηκε: ${day}` : "Η αντιγραφή δεν ήταν δυνατή.");
+}
+
+// A pasted date without a time keeps the time the field already has. An empty
+// field gets the start of the day in «Από» and the end of the day in «Έως».
+function pasteInputDate(input, text) {
+  const parsed = parseDateText(text);
+  if (!parsed) {
+    showToast("Το πρόχειρο δεν έχει ημερομηνία, π.χ. 30/12/2026.");
+    return;
+  }
+
+  const current = input.value ? new Date(input.value) : null;
+  const isEnd = input === elements.endDate;
+  const next = parsed.date;
+  if (parsed.hours !== null) {
+    next.setHours(parsed.hours, parsed.minutes, 0, 0);
+  } else if (current && !Number.isNaN(current.getTime())) {
+    next.setHours(current.getHours(), current.getMinutes(), 0, 0);
+  } else {
+    next.setHours(isEnd ? 23 : 0, isEnd ? 59 : 0, 0, 0);
+  }
+
+  input.value = toInputDateTime(next);
+  applyRangePreset("custom");
+  showToast(`Επικολλήθηκε: ${formatDay(next)}`);
+}
+
+async function pasteFromClipboard(input) {
+  let text;
+  try {
+    text = await navigator.clipboard.readText();
+  } catch {
+    showToast("Ο Chrome δεν έδωσε πρόσβαση στο πρόχειρο. Κάνε κλικ στο πεδίο και πάτησε Ctrl+V.");
+    return;
+  }
+  pasteInputDate(input, text);
+}
+
+async function handleResultsClick(event) {
+  const zoneButton = event.target.closest("[data-zone]");
+  if (zoneButton) {
+    openBooking(zoneButton);
+    return;
+  }
+
+  const button = event.target.closest("[data-copy]");
+  if (!button) {
+    return;
+  }
+
+  const day = button.dataset.copy;
+  const copied = await copyText(day);
+  showToast(copied ? `Αντιγράφηκε: ${day}` : "Η αντιγραφή δεν ήταν δυνατή.");
 }
 
 function renderResults(force = false) {
@@ -443,7 +688,7 @@ function renderResults(force = false) {
     results.reduce((total, row) => total + (row.providerMatches || 0), 0),
     elements.groupNameSelect.value,
     elements.sortSelect.value,
-    userLocation ? `${userLocation.latitude},${userLocation.longitude}` : ""
+    distanceFrom ? `${distanceFrom.latitude},${distanceFrom.longitude}` : ""
   ].join("|");
 
   if (!force && key === renderedResultsKey) {
@@ -453,8 +698,9 @@ function renderResults(force = false) {
 
   const rows = visibleRows();
   elements.resultsCount.textContent = results.length ? `(${rows.length})` : "";
-  elements.exportButton.disabled = !rows.length;
-  elements.resultsTable.classList.toggle("has-distance", Boolean(userLocation));
+  // A list exported in the middle of a scan would look complete without being so.
+  elements.exportButton.disabled = !rows.length || isRunning();
+  elements.resultsTable.classList.toggle("has-distance", Boolean(distanceFrom));
 
   if (!rows.length) {
     elements.resultsBody.innerHTML = `<tr><td colspan="6" class="empty">${escapeHtml(
@@ -468,9 +714,9 @@ function renderResults(force = false) {
       (row) => `
         <tr>
           <td><strong>${escapeHtml(row.cityName || "")}</strong></td>
-          <td>${escapeHtml(row.firstAvailable ? formatDay(row.firstAvailable, true) : "-")}</td>
+          <td>${dateCell(row.firstAvailable)}</td>
           <td class="col-distance">${escapeHtml(formatDistanceKm(row.distanceKm))}</td>
-          <td>${escapeHtml((row.groupNames || []).join(", ") || "-")}</td>
+          <td>${zoneCell(row)}</td>
           <td>${escapeHtml((row.foreas || []).map((forea) => forea.foreaName).join(", ") || "-")}</td>
           <td class="col-number">${escapeHtml(String(row.providerMatches ?? 0))}</td>
         </tr>`
@@ -500,7 +746,7 @@ function failureWarning(summary) {
   const cityText =
     cities.slice(0, 10).join(", ") + (cities.length > 10 ? ` και ${cities.length - 10} ακόμα` : "");
 
-  return `Τα αποτελέσματα ίσως είναι ελλιπή. Απέτυχαν ${counts.join(", ")} (${reasonText}). Πόλεις που επηρεάστηκαν: ${cityText}. Δοκίμασε ξανά με λιγότερες παράλληλες κλήσεις ή μεγαλύτερη παύση.`;
+  return `Τα αποτελέσματα ίσως είναι ελλιπή. Απέτυχαν ${counts.join(", ")} (${reasonText}). Πόλεις που επηρεάστηκαν: ${cityText}. Δοκίμασε ξανά σε λίγα λεπτά.`;
 }
 
 function doneMessage(state) {
@@ -532,6 +778,16 @@ function doneMessage(state) {
   return `${text}.${suffix}`;
 }
 
+// The percentage never goes back and reaches 100 only when the scan is done.
+function percentToShow(progress) {
+  if (shownPercent.requestId !== currentState.requestId) {
+    shownPercent = { requestId: currentState.requestId, value: 0 };
+  }
+  const percent = Math.min(99, Math.max(0, Math.floor(Number(progress?.percent) || 0)));
+  shownPercent.value = Math.max(shownPercent.value, percent);
+  return shownPercent.value;
+}
+
 function renderProgress() {
   const running = isRunning();
   elements.progressPanel.hidden = !running;
@@ -540,27 +796,35 @@ function renderProgress() {
   }
 
   const progress = currentState.progress;
-  if (!progress) {
-    elements.progressBar.removeAttribute("value");
-    elements.progressTitle.textContent = "Η σάρωση ξεκινά";
-    elements.progressText.textContent = "";
-    return;
+  const cancelling = currentState.status === "cancelling";
+  const percent = percentToShow(progress);
+  const hasNumber = Boolean(progress) && percent > 0;
+
+  elements.progressTitle.textContent = cancelling
+    ? "Ακύρωση σε εξέλιξη"
+    : progress
+      ? "Σάρωση σε εξέλιξη"
+      : "Η σάρωση ξεκινά";
+
+  elements.progressBar.classList.toggle("is-indeterminate", !hasNumber);
+  elements.progressFill.style.width = hasNumber ? `${percent}%` : "";
+  elements.progressPercent.textContent = `${percent}%`;
+  if (hasNumber) {
+    elements.progressBar.setAttribute("aria-valuenow", String(percent));
+  } else {
+    elements.progressBar.removeAttribute("aria-valuenow");
   }
 
-  elements.progressBar.max = progress.total || 1;
-  elements.progressBar.value = progress.current || 0;
-  elements.progressTitle.textContent =
-    currentState.status === "cancelling"
-      ? "Ακύρωση σε εξέλιξη"
-      : progress.providersTotal
-        ? `Πάροχοι ${progress.providersChecked ?? 0} από ${progress.providersTotal}`
-        : "Αναζήτηση παρόχων στον νομό";
-  elements.progressText.textContent = [
-    `${plural(progress.citiesWithResults ?? 0, "πόλη", "πόλεις")} με ραντεβού`,
-    progress.label ? `τελευταίο: ${progress.label}` : ""
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  elements.progressProviders.textContent = progress?.providersTotal
+    ? `${progress.providersChecked ?? 0} από ${progress.providersTotal}`
+    : "-";
+  elements.progressCities.textContent = String(progress?.citiesWithResults ?? 0);
+  elements.progressText.textContent = cancelling
+    ? "Οι κλήσεις που εκκρεμούν διακόπτονται."
+    : progress?.label
+      ? `Τώρα: ${progress.label}`
+      : "Αναζήτηση παρόχων στον νομό";
+  elements.cancelButton.textContent = cancelling ? "Ακύρωση..." : "Ακύρωση σάρωσης";
 }
 
 function renderDuration() {
@@ -582,18 +846,27 @@ function syncDurationTimer() {
 function renderStatus() {
   const { status } = currentState;
   const running = isRunning();
+  const cancelHadFocus = document.activeElement === elements.cancelButton;
 
   elements.statusPill.textContent = STATUS_LABELS[status] || STATUS_LABELS.idle;
   elements.statusPill.className = `pill pill--${STATUS_LABELS[status] ? status : "idle"}`;
 
   elements.formFields.disabled = running;
-  elements.runButton.hidden = running;
-  elements.runButton.disabled = !isSiteTab(currentTab) || !lookups.specialities.length;
-  elements.cancelButton.hidden = !running;
+  elements.runButton.disabled =
+    running || !isSiteTab(currentTab) || !lookups.specialities.length;
   elements.cancelButton.disabled = status === "cancelling";
 
   renderProgress();
   syncDurationTimer();
+
+  // Cancel is the only action during a scan, so the keyboard starts there and
+  // goes back to the start button when the scan ends.
+  if (running && !wasRunning) {
+    elements.cancelButton.focus();
+  } else if (!running && wasRunning && cancelHadFocus && !elements.runButton.disabled) {
+    elements.runButton.focus();
+  }
+  wasRunning = running;
 
   if (status === "error") {
     showBanner(
@@ -614,6 +887,10 @@ function renderStatus() {
 }
 
 function render() {
+  // A scan that just finished may know the postal code the user asked for.
+  if (rememberZipPoints() && elements.sortSelect.value === "zip") {
+    applyZip();
+  }
   renderStatus();
   renderGroupFilter();
   renderResults();
@@ -724,10 +1001,73 @@ async function cancelSweep() {
   }
 }
 
-async function changeSort() {
-  elements.locationStatus.textContent = "";
+// Keeps the postal codes of the finished scan, so later scans and other
+// prefectures add to what is known.
+function rememberZipPoints() {
+  const found = currentState.summary?.zipPoints;
+  if (!Array.isArray(found) || !found.length || zipPointsRequestId === currentState.requestId) {
+    return false;
+  }
 
-  if (elements.sortSelect.value === "distance" && !userLocation) {
+  zipPointsRequestId = currentState.requestId;
+  for (const [zip, latitude, longitude] of found) {
+    zipPoints[zip] = [latitude, longitude];
+  }
+  chrome.storage.local.set({ [ZIP_POINTS_KEY]: zipPoints });
+  return true;
+}
+
+function resolveZip(zip) {
+  for (let digits = 5; digits >= ZIP_MIN_PREFIX; digits -= 1) {
+    const prefix = zip.slice(0, digits);
+    const matches = Object.entries(zipPoints).filter(([known]) => known.startsWith(prefix));
+    if (matches.length) {
+      return {
+        latitude: matches.reduce((sum, [, point]) => sum + point[0], 0) / matches.length,
+        longitude: matches.reduce((sum, [, point]) => sum + point[1], 0) / matches.length,
+        prefix
+      };
+    }
+  }
+  return null;
+}
+
+// Reads the postal code field and makes it the point distances start from.
+function applyZip() {
+  const zip = elements.zipInput.value.replace(/\D/g, "");
+  distanceFrom = null;
+
+  if (zip.length !== 5) {
+    elements.locationStatus.textContent = zip.length
+      ? "Γράψε τον ΤΚ με 5 ψηφία."
+      : "Γράψε τον ΤΚ από τον οποίο θα μετρηθεί η απόσταση.";
+    return;
+  }
+
+  chrome.storage.local.set({ [ZIP_KEY]: zip });
+  distanceFrom = resolveZip(zip);
+
+  if (!distanceFrom) {
+    elements.locationStatus.textContent = `Δεν υπάρχουν ακόμα δεδομένα για την περιοχή του ΤΚ ${zip}. Κάνε μια σάρωση στον νομό του και δοκίμασε ξανά.`;
+  } else if (distanceFrom.prefix.length === 5) {
+    elements.locationStatus.textContent = `Η απόσταση μετριέται από τον ΤΚ ${zip} ως τον κοντινότερο πάροχο με ραντεβού.`;
+  } else {
+    elements.locationStatus.textContent = `Κανένας πάροχος δεν έχει τον ΤΚ ${zip}, οπότε η απόσταση είναι κατά προσέγγιση: μετριέται από το κέντρο των γνωστών ΤΚ που αρχίζουν με ${distanceFrom.prefix}.`;
+  }
+}
+
+async function changeSort() {
+  const sortBy = elements.sortSelect.value;
+  elements.locationStatus.textContent = "";
+  elements.zipField.hidden = sortBy !== "zip";
+
+  if (sortBy === "zip") {
+    applyZip();
+  } else if (sortBy === "distance" && userLocation) {
+    distanceFrom = userLocation;
+  }
+
+  if (sortBy === "distance" && !userLocation) {
     elements.sortSelect.disabled = true;
     elements.locationStatus.textContent = "Εντοπισμός τοποθεσίας...";
 
@@ -739,6 +1079,7 @@ async function changeSort() {
         latitude: Number(response.result.latitude),
         longitude: Number(response.result.longitude)
       };
+      distanceFrom = userLocation;
       const accuracy = Number(response.result.accuracy);
       elements.locationStatus.textContent = Number.isFinite(accuracy)
         ? `Η απόσταση μετριέται από τη θέση σου (ακρίβεια περίπου ${Math.round(accuracy)} μ) ως τον κοντινότερο πάροχο με ραντεβού.`
@@ -759,7 +1100,7 @@ function toCsv(rows) {
     "firstAvailable",
     "distanceKm",
     "cityId",
-    "groupNames",
+    "timeRanges",
     "foreas",
     "providerMatches"
   ];
@@ -813,7 +1154,12 @@ chrome.runtime.onMessage.addListener((message) => {
 elements.searchForm.addEventListener("submit", runSweep);
 elements.cancelButton.addEventListener("click", cancelSweep);
 elements.exportButton.addEventListener("click", exportCsv);
+elements.resultsBody.addEventListener("click", handleResultsClick);
 elements.sortSelect.addEventListener("change", changeSort);
+elements.zipInput.addEventListener("input", () => {
+  applyZip();
+  renderResults(true);
+});
 elements.groupNameSelect.addEventListener("change", () => renderResults());
 elements.openSiteButton.addEventListener("click", () => chrome.tabs.create({ url: SITE_URL }));
 
@@ -826,7 +1172,32 @@ elements.rangePresets.addEventListener("click", (event) => {
 
 for (const input of [elements.startDate, elements.endDate]) {
   input.addEventListener("input", () => applyRangePreset("custom"));
+
+  // The browser's date field does not copy or paste a whole date by itself.
+  input.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "c") {
+      event.preventDefault();
+      copyInputDate(input);
+    }
+  });
+  input.addEventListener("paste", (event) => {
+    event.preventDefault();
+    pasteInputDate(input, event.clipboardData?.getData("text"));
+  });
 }
+
+elements.searchForm.addEventListener("click", (event) => {
+  const copyButton = event.target.closest("[data-copy-input]");
+  if (copyButton) {
+    copyInputDate(elements[copyButton.dataset.copyInput]);
+    return;
+  }
+
+  const pasteButton = event.target.closest("[data-paste-input]");
+  if (pasteButton) {
+    pasteFromClipboard(elements[pasteButton.dataset.pasteInput]);
+  }
+});
 
 elements.foreaSummary.addEventListener("click", (event) => {
   const foreaId = Number(event.target.closest("[data-forea-id]")?.dataset.foreaId);
@@ -843,11 +1214,16 @@ elements.foreaSummary.addEventListener("click", (event) => {
 });
 
 async function bootstrap() {
-  const [stateResponse, tabs, stored] = await Promise.all([
+  const [stateResponse, tabs, stored, storedZip, storedZipPoints] = await Promise.all([
     chrome.runtime.sendMessage({ type: "FD_GET_STATE" }).catch(() => null),
     chrome.tabs.query({ active: true, currentWindow: true }),
-    chrome.storage.local.get(CONFIG_KEY)
+    chrome.storage.local.get(CONFIG_KEY),
+    chrome.storage.local.get(ZIP_KEY),
+    chrome.storage.local.get(ZIP_POINTS_KEY)
   ]);
+
+  zipPoints = storedZipPoints[ZIP_POINTS_KEY] || {};
+  elements.zipInput.value = storedZip[ZIP_KEY] || "";
 
   if (stateResponse?.ok && stateResponse.state) {
     currentState = stateResponse.state;

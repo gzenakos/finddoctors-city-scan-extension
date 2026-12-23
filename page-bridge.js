@@ -16,6 +16,11 @@
   const PROGRESS_INTERVAL_MS = 200;
   const API_BASE = `${window.location.origin}/p-appointment/api/v1`;
   const DOCTOR_FOREAS = new Set([19, 20]);
+  const PARALLEL_REQUESTS = 4;
+  // Responses that mean "too busy, try later". A scan request that gets one,
+  // or fails on the network, is repeated after each of these waits.
+  const RETRY_STATUSES = new Set([429, 502, 503, 504]);
+  const RETRY_DELAYS_MS = [1000, 3000];
 
   let activeScan = null;
 
@@ -291,10 +296,17 @@
           foreaName: forea.name,
           cityId: providerCity ? providerCity.id : null,
           cityName: providerCity ? providerCity.name : "",
+          zip: normalizeZip(getFirstValue(item, ["zip", "postalCode", "tk"], "")),
           coordinate: extractCoordinate(item)
         };
       })
       .filter(Boolean);
+  }
+
+  // Greek postal codes have 5 digits and are often written as "153 43".
+  function normalizeZip(value) {
+    const digits = String(value).replace(/\D/g, "");
+    return digits.length === 5 ? digits : "";
   }
 
   function extractCoordinate(item) {
@@ -351,6 +363,33 @@
   }
 
   async function fetchJson(url, options, scan) {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await fetchJsonOnce(url, options, scan);
+      } catch (error) {
+        const isTemporary = error?.status === undefined || RETRY_STATUSES.has(error.status);
+        const canRetry =
+          scan?.retries &&
+          !scan.cancelled &&
+          error?.name !== "AbortError" &&
+          isTemporary &&
+          attempt < RETRY_DELAYS_MS.length;
+
+        if (!canRetry) {
+          throw error;
+        }
+
+        // The request keeps its place in the limiter while it waits, so the
+        // scan slows down when the site is busy.
+        await sleep(RETRY_DELAYS_MS[attempt]);
+        if (scan.cancelled) {
+          throw error;
+        }
+      }
+    }
+  }
+
+  async function fetchJsonOnce(url, options, scan) {
     const controller = createAbortController(scan);
     try {
       const response = await fetch(url, {
@@ -553,6 +592,7 @@
     const scan = {
       requestId,
       cancelled: false,
+      retries: true,
       controllers: new Set()
     };
     activeScan = scan;
@@ -572,18 +612,18 @@
         throw new Error(`Δεν βρέθηκαν πόλεις για τον νομό ${config.prefectureId}.`);
       }
 
-      const pauseMs = Math.max(0, Number(config.delayMs || 0));
-      const parallelRequests = Math.min(6, Math.max(1, Number(config.parallelRequests || 4)));
-      const schedule = createLimiter(parallelRequests);
+      const schedule = createLimiter(PARALLEL_REQUESTS);
       const cityIndex = createCityIndex(cities);
       const cityStates = new Map();
+      // Postal code -> where its providers are. The popup uses it to measure
+      // distances from a postal code without asking an outside service.
+      const zipPoints = new Map();
       const uniqueTimeGroups = new Set();
       const failures = { searches: 0, providers: 0, cities: new Set(), reasons: {} };
-      // One step per search request and one per provider check. The total grows
-      // as searches return providers.
       const progress = {
-        current: 0,
-        total: selectedForeas.length,
+        percent: 0,
+        searchesDone: 0,
+        searchesTotal: selectedForeas.length,
         citiesTotal: cities.length,
         citiesWithResults: 0,
         providersChecked: 0,
@@ -606,24 +646,28 @@
           return;
         }
         lastProgressAt = now;
+
+        // The searches are worth 10% and the provider checks 90%. The number of
+        // providers is known only after the searches return, so the checks
+        // count in proportion to the searches that are done.
+        const searchShare = progress.searchesTotal
+          ? progress.searchesDone / progress.searchesTotal
+          : 0;
+        const searchesFinished = progress.searchesDone >= progress.searchesTotal;
+        const checkShare = progress.providersTotal
+          ? progress.providersChecked / progress.providersTotal
+          : searchesFinished
+            ? 1
+            : 0;
+        progress.percent = Math.floor(searchShare * (10 + 90 * checkShare));
+
         emit(PROGRESS_EVENT, { requestId, progress: { ...progress } });
       };
 
       // Every request to the site goes through the limiter, so the number of
-      // simultaneous requests never exceeds the configured limit.
+      // simultaneous requests never exceeds the limit.
       const runLimited = (task, isUrgent) =>
-        schedule(async () => {
-          if (scan.cancelled) {
-            return null;
-          }
-          try {
-            return await task();
-          } finally {
-            if (pauseMs > 0 && !scan.cancelled) {
-              await sleep(pauseMs);
-            }
-          }
-        }, isUrgent);
+        schedule(() => (scan.cancelled ? null : task()), isUrgent);
 
       const cityStateFor = (city) => {
         let cityState = cityStates.get(city.id);
@@ -633,6 +677,7 @@
             groupNames: new Set(),
             foreas: new Map(),
             points: new Map(),
+            providers: [],
             providerMatches: 0,
             firstAvailable: null
           };
@@ -648,6 +693,10 @@
         firstAvailable: cityState.firstAvailable,
         groupNames: sortedNames(cityState.groupNames),
         points: Array.from(cityState.points.values()),
+        // Kept so a result can be opened in the site's own search.
+        providers: cityState.providers
+          .slice()
+          .sort((left, right) => left.firstAvailable.localeCompare(right.firstAvailable)),
         foreas: Array.from(cityState.foreas.entries())
           .map(([foreaId, foreaState]) => ({
             foreaId,
@@ -670,6 +719,13 @@
           progress.citiesWithResults += 1;
         }
 
+        cityState.providers.push({
+          name: provider.providerName,
+          foreaId: forea.id,
+          foreaName: forea.name,
+          firstAvailable: availability.firstAvailable,
+          groupNames: availability.groupNames
+        });
         foreaState.providerMatches += 1;
         cityState.providerMatches += 1;
         progress.providerMatches += 1;
@@ -698,7 +754,17 @@
       // appointments together with their availability.
       const checkProviders = async (providers, searchCriteria, forea, placeName) => {
         const matches = [];
-        progress.total += providers.length;
+
+        for (const provider of providers) {
+          if (provider.zip && provider.coordinate) {
+            const entry = zipPoints.get(provider.zip) || { latitude: 0, longitude: 0, count: 0 };
+            entry.latitude += provider.coordinate.latitude;
+            entry.longitude += provider.coordinate.longitude;
+            entry.count += 1;
+            zipPoints.set(provider.zip, entry);
+          }
+        }
+
         progress.providersTotal += providers.length;
 
         await Promise.all(
@@ -720,7 +786,6 @@
               return;
             }
 
-            progress.current += 1;
             progress.providersChecked += 1;
             progress.label = `${provider.cityName || placeName} / ${forea.name}`;
 
@@ -741,7 +806,14 @@
       // (pending holds them: nothing else is checked and the searches stop as
       // soon as all of them are located).
       const scanForeaByCity = async (forea, pending) => {
-        progress.total += cities.length;
+        // Locating providers stops early and comes last, so it is left out of
+        // the percentage. Otherwise the bar would jump back near the end.
+        if (pending) {
+          progress.label = `Εντοπισμός πόλης παρόχου / ${forea.name}`;
+          emitProgress(true);
+        } else {
+          progress.searchesTotal += cities.length;
+        }
 
         await Promise.all(
           cities.map(async (city) => {
@@ -765,7 +837,9 @@
               return;
             }
 
-            progress.current += 1;
+            if (!pending) {
+              progress.searchesDone += 1;
+            }
 
             if (response && pending) {
               for (const provider of response.providers) {
@@ -815,7 +889,7 @@
           return;
         }
 
-        progress.current += 1;
+        progress.searchesDone += 1;
         progress.label = `${prefectureLabel} / ${forea.name}`;
         emitProgress(false);
 
@@ -888,6 +962,11 @@
           cities: Array.from(failures.cities),
           reasons: failures.reasons
         },
+        zipPoints: Array.from(zipPoints.entries()).map(([zip, entry]) => [
+          zip,
+          Number((entry.latitude / entry.count).toFixed(5)),
+          Number((entry.longitude / entry.count).toFixed(5))
+        ]),
         generatedAt: new Date().toISOString()
       };
 

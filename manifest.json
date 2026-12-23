@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "FindDoctors Σάρωση Πόλεων",
+  "name": "Πού έχει ραντεβού; - FindDoctors",
   "version": "0.5.0",
-  "description": "Σαρώνει όλες τις πόλεις ενός νομού από την ενεργή συνεδρία σου στο finddoctors.gov.gr.",
+  "description": "Δείχνει σε ποιες πόλεις ενός νομού υπάρχουν ελεύθερα ραντεβού, από την ενεργή συνεδρία σου στο finddoctors.gov.gr.",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -24,7 +24,7 @@
       "16": "icons/icon16.png",
       "32": "icons/icon32.png"
     },
-    "default_title": "FindDoctors Σάρωση Πόλεων",
+    "default_title": "Πού έχει ραντεβού; - FindDoctors",
     "default_popup": "popup.html"
   },
   "content_scripts": [
@@ -33,6 +33,7 @@
         "https://www.finddoctors.gov.gr/p-appointment/*"
       ],
       "js": [
+        "site-navigator.js",
         "content.js"
       ],
       "css": [

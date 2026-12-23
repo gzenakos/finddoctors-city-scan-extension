@@ -21,6 +21,7 @@ $include = @(
   "manifest.json",
   "background.js",
   "content.js",
+  "site-navigator.js",
   "content.css",
   "page-bridge.js",
   "popup.html",

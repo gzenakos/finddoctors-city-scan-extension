@@ -6,17 +6,30 @@ const COMPLETE_EVENT = "fd-city-sweep-complete";
 const CANCELLED_EVENT = "fd-city-sweep-cancelled";
 const ERROR_EVENT = "fd-city-sweep-error";
 const CITY_EVENT = "fd-city-sweep-city";
-const MAIN_MENU_HASH = "/patients/main-menu";
 const ACTION_ID = "fd-city-sweep-action";
 const MODAL_ID = "fd-city-sweep-modal";
+const BUTTON_POSITION_KEY = "fdCitySweepButtonPosition";
+const DOCK_ID = "fd-city-sweep-dock";
+const BUTTON_SIZE = 40;
+// The round button plus the session clock under it.
+const DOCK_HEIGHT = 60;
+const ACTIVITY_KEY = "fdCitySweepLastActivity";
+const API_PATH = "/p-appointment/api/";
+// How long the site keeps a session that sends nothing to its server.
+const SESSION_IDLE_MINUTES = 30;
+const DRAG_THRESHOLD = 5;
+// Pages before the user is inside the appointment application.
+const SIGN_IN_ROUTES = ["/patients-login", "/amka-input", "/patient-data-confirm"];
 
 let bridgeReadyPromise;
 const pendingBridgeRequests = new Map();
-let menuInjectionScheduled = false;
 let modalReturnFocus = null;
+// Distance of the floating button from the right and top edges of the window.
+let buttonPosition = null;
 
-function isMainMenuRoute() {
-  return window.location.hash.includes(MAIN_MENU_HASH);
+function isAppRoute() {
+  const hash = window.location.hash;
+  return hash.includes("/patients/") && !SIGN_IN_ROUTES.some((route) => hash.includes(route));
 }
 
 function closeCitySweepModal() {
@@ -66,21 +79,21 @@ function openCitySweepModal(trigger) {
 
   const title = document.createElement("h2");
   title.id = "fd-city-sweep-modal-title";
-  title.textContent = "FindDoctors Σάρωση Πόλεων";
+  title.textContent = "Πού έχει ραντεβού;";
 
   const closeButton = document.createElement("button");
   closeButton.type = "button";
   closeButton.className = "fd-city-sweep-modal__close";
-  closeButton.setAttribute("aria-label", "Κλείσιμο σάρωσης πόλεων");
+  closeButton.setAttribute("aria-label", "Κλείσιμο του παραθύρου «Πού έχει ραντεβού;»");
   closeButton.title = "Κλείσιμο";
   closeButton.textContent = "×";
   closeButton.addEventListener("click", closeCitySweepModal);
 
   const iframe = document.createElement("iframe");
   iframe.className = "fd-city-sweep-modal__frame";
-  iframe.title = "FindDoctors Σάρωση Πόλεων";
+  iframe.title = "Πού έχει ραντεβού;";
   iframe.src = chrome.runtime.getURL("popup.html?embedded=1");
-  iframe.setAttribute("allow", "geolocation");
+  iframe.setAttribute("allow", "geolocation; clipboard-write; clipboard-read");
 
   header.append(title, closeButton);
   surface.append(header, iframe);
@@ -97,57 +110,263 @@ function openCitySweepModal(trigger) {
   closeButton.focus();
 }
 
-function createMainMenuAction() {
+function clampButtonPosition(position) {
+  const maxRight = Math.max(0, window.innerWidth - BUTTON_SIZE);
+  const maxTop = Math.max(0, window.innerHeight - DOCK_HEIGHT);
+  return {
+    right: Math.min(maxRight, Math.max(0, Math.round(position.right))),
+    top: Math.min(maxTop, Math.max(0, Math.round(position.top)))
+  };
+}
+
+function placeButton(dock, position) {
+  const clamped = clampButtonPosition(position);
+  dock.style.right = `${clamped.right}px`;
+  dock.style.top = `${clamped.top}px`;
+  return clamped;
+}
+
+// ---------- Session clock ----------
+
+// The site has no inactivity timer of its own: the session lives on its server
+// and is renewed only when the page talks to the server. Moving the mouse does
+// nothing. So the clock counts down from the last request to the site's API.
+let lastActivityAt = Date.now();
+let lastActivitySavedAt = 0;
+let clockTimer = null;
+
+function noteActivity(time) {
+  if (time <= lastActivityAt) {
+    return;
+  }
+  lastActivityAt = time;
+
+  // Other tabs of the site share the session, so they share the clock too.
+  if (time - lastActivitySavedAt > 5000) {
+    lastActivitySavedAt = time;
+    chrome.storage.local.set({ [ACTIVITY_KEY]: time }).catch(() => {});
+  }
+}
+
+function watchActivity() {
+  const observer = new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) {
+      // A request the server refused did not renew anything.
+      const refused = entry.responseStatus === 401 || entry.responseStatus === 403;
+      if (entry.name.includes(API_PATH) && !refused) {
+        noteActivity(Math.round(performance.timeOrigin + entry.responseEnd));
+      }
+    }
+  });
+  observer.observe({ type: "resource", buffered: true });
+
+  chrome.storage.onChanged?.addListener((changes, area) => {
+    const time = changes[ACTIVITY_KEY]?.newValue;
+    if (area === "local" && Number.isFinite(time) && time > lastActivityAt) {
+      lastActivityAt = time;
+    }
+  });
+  chrome.storage.local
+    .get(ACTIVITY_KEY)
+    .then((stored) => {
+      const time = stored[ACTIVITY_KEY];
+      if (Number.isFinite(time) && time > lastActivityAt && time <= Date.now()) {
+        lastActivityAt = time;
+      }
+    })
+    .catch(() => {});
+}
+
+function renderClock() {
+  const clock = document.querySelector(`#${DOCK_ID} .fd-city-sweep-clock`);
+  if (!clock) {
+    window.clearInterval(clockTimer);
+    clockTimer = null;
+    return;
+  }
+
+  const leftMs = SESSION_IDLE_MINUTES * 60000 - (Date.now() - lastActivityAt);
+  const leftSeconds = Math.max(0, Math.ceil(leftMs / 1000));
+  const minutes = Math.floor(leftSeconds / 60);
+  const seconds = leftSeconds % 60;
+
+  clock.textContent = leftSeconds
+    ? `${minutes}:${String(seconds).padStart(2, "0")}`
+    : "Έληξε";
+  clock.classList.toggle("is-low", leftSeconds > 0 && leftSeconds <= 300);
+  clock.classList.toggle("is-over", leftSeconds <= 60);
+}
+
+
+// Until the user moves it, the button sits right under the site's home button.
+function defaultButtonPosition() {
+  const home = Array.from(document.querySelectorAll("app-patients-header button.mat-mini-fab")).find(
+    (candidate) => candidate.textContent.trim() === "home"
+  );
+  if (!home) {
+    return null;
+  }
+
+  const rect = home.getBoundingClientRect();
+  return {
+    right: window.innerWidth - rect.right,
+    top: rect.bottom + window.scrollY + 8
+  };
+}
+
+function createFloatingButton() {
+  const dock = document.createElement("div");
+  dock.id = DOCK_ID;
+  dock.className = "fd-city-sweep-dock";
+
+  const clock = document.createElement("span");
+  clock.className = "fd-city-sweep-clock";
+  clock.title =
+    "Χρόνος ως τη λήξη της συνεδρίας αν δεν κάνεις καμία ενέργεια. Ανανεώνεται όταν το site επικοινωνεί με τον server, π.χ. σε αναζήτηση ή αλλαγή σελίδας, όχι με κίνηση του ποντικιού.";
+
   const button = document.createElement("button");
   button.id = ACTION_ID;
   button.type = "button";
   button.className = "fd-city-sweep-action";
+  button.title = "Πού έχει ραντεβού; Σύρε το κουμπί για να το μετακινήσεις.";
+  button.setAttribute("aria-label", "Πού έχει ραντεβού;");
   button.setAttribute("aria-haspopup", "dialog");
   button.setAttribute("aria-controls", MODAL_ID);
   button.innerHTML = `
-    <span class="fd-city-sweep-action__icon" aria-hidden="true">
-      <svg viewBox="0 0 24 24" focusable="false">
-        <path d="M11 4a7 7 0 1 0 4.9 12l4.55 4.55 1.4-1.4-4.55-4.55A7 7 0 0 0 11 4Zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm-1 2v3H7v2h3v3h2v-3h3v-2h-3V8h-2Z" />
-      </svg>
-    </span>
-    <span>Σάρωση Πόλεων</span>
+    <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+      <path d="M11 4a7 7 0 1 0 4.9 12l4.55 4.55 1.4-1.4-4.55-4.55A7 7 0 0 0 11 4Zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm-1 2v3H7v2h3v3h2v-3h3v-2h-3V8h-2Z" />
+    </svg>
   `;
+
+  let drag = null;
+  let justDragged = false;
+
+  button.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) {
+      return;
+    }
+    const rect = button.getBoundingClientRect();
+    drag = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      offsetX: event.clientX - rect.left,
+      offsetY: event.clientY - rect.top,
+      moved: false
+    };
+    button.setPointerCapture(event.pointerId);
+  });
+
+  button.addEventListener("pointermove", (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) {
+      return;
+    }
+    const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
+    if (!drag.moved && distance < DRAG_THRESHOLD) {
+      return;
+    }
+
+    drag.moved = true;
+    button.classList.add("is-dragging");
+    buttonPosition = placeButton(dock, {
+      right: window.innerWidth - (event.clientX - drag.offsetX) - BUTTON_SIZE,
+      top: event.clientY - drag.offsetY
+    });
+  });
+
+  const endDrag = (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) {
+      return;
+    }
+    if (drag.moved) {
+      // The click that follows a drag must not open the window.
+      justDragged = true;
+      window.setTimeout(() => {
+        justDragged = false;
+      }, 0);
+      chrome.storage.local.set({ [BUTTON_POSITION_KEY]: buttonPosition }).catch(() => {});
+    }
+    button.classList.remove("is-dragging");
+    drag = null;
+  };
+  button.addEventListener("pointerup", endDrag);
+  button.addEventListener("pointercancel", endDrag);
+
+  // The arrow keys move the button for people who do not use a mouse.
+  button.addEventListener("keydown", (event) => {
+    const steps = {
+      ArrowLeft: [16, 0],
+      ArrowRight: [-16, 0],
+      ArrowUp: [0, -16],
+      ArrowDown: [0, 16]
+    }[event.key];
+    if (!steps || !buttonPosition) {
+      return;
+    }
+    event.preventDefault();
+    buttonPosition = placeButton(dock, {
+      right: buttonPosition.right + steps[0],
+      top: buttonPosition.top + steps[1]
+    });
+    chrome.storage.local.set({ [BUTTON_POSITION_KEY]: buttonPosition }).catch(() => {});
+  });
+
   button.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
+    if (justDragged) {
+      return;
+    }
     openCitySweepModal(button);
   });
-  return button;
+
+  dock.append(button, clock);
+  return dock;
 }
 
-function syncMainMenuAction() {
-  menuInjectionScheduled = false;
+async function syncFloatingButton() {
+  const existing = document.getElementById(DOCK_ID);
 
-  if (!isMainMenuRoute()) {
-    document.getElementById(ACTION_ID)?.remove();
+  if (!isAppRoute()) {
+    existing?.remove();
     closeCitySweepModal();
+    fdSiteNavigator.hideStatus();
     return;
   }
 
-  if (document.getElementById(ACTION_ID)) {
+  if (existing) {
     return;
   }
 
-  const menuBody = document.querySelector("section.login-div .card .body");
-  if (!menuBody) {
+  const button = createFloatingButton();
+  document.body.appendChild(button);
+  renderClock();
+  if (!clockTimer) {
+    clockTimer = window.setInterval(renderClock, 1000);
+  }
+
+  let saved = null;
+  try {
+    saved = (await chrome.storage.local.get(BUTTON_POSITION_KEY))[BUTTON_POSITION_KEY] || null;
+  } catch {
+    saved = null;
+  }
+
+  if (Number.isFinite(saved?.right) && Number.isFinite(saved?.top)) {
+    buttonPosition = placeButton(button, saved);
     return;
   }
 
-  menuBody.prepend(createMainMenuAction());
-}
-
-function scheduleMainMenuActionSync() {
-  if (menuInjectionScheduled) {
-    return;
+  // The site draws its header a little after the page changes.
+  buttonPosition = placeButton(button, { right: 35, top: 68 });
+  for (let attempt = 0; attempt < 30 && button.isConnected; attempt += 1) {
+    const position = defaultButtonPosition();
+    if (position) {
+      buttonPosition = placeButton(button, position);
+      return;
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 200));
   }
-
-  menuInjectionScheduled = true;
-  window.queueMicrotask(syncMainMenuAction);
 }
 
 function ensureBridgeReady() {
@@ -271,6 +490,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message?.type === "FD_OPEN_BOOKING") {
+    // The results stay in the extension, so the window can be opened again
+    // from the status card or the floating button.
+    closeCitySweepModal();
+    fdSiteNavigator.run(message.target, () => openCitySweepModal(null));
+    sendResponse({ ok: true });
+    return false;
+  }
+
   if (message?.type === "FD_START_SCAN") {
     bridgeCommand(
       "startScan",
@@ -315,10 +543,12 @@ ensureBridgeReady().catch(() => {
   // The popup can still retry later.
 });
 
-const mainMenuObserver = new MutationObserver(scheduleMainMenuActionSync);
-mainMenuObserver.observe(document.documentElement, {
-  childList: true,
-  subtree: true
+window.addEventListener("hashchange", syncFloatingButton);
+window.addEventListener("resize", () => {
+  const dock = document.getElementById(DOCK_ID);
+  if (dock && buttonPosition) {
+    placeButton(dock, buttonPosition);
+  }
 });
-window.addEventListener("hashchange", scheduleMainMenuActionSync);
-scheduleMainMenuActionSync();
+watchActivity();
+syncFloatingButton();

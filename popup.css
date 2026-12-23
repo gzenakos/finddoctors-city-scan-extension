@@ -124,18 +124,14 @@ label {
 }
 
 label > span,
+.date-field > label,
 .field-label {
   font-weight: 600;
   color: #334155;
 }
 
-.field-help {
-  color: #64748b;
-  font-size: 11px;
-}
-
 select,
-input[type="number"],
+input[type="text"],
 input[type="datetime-local"] {
   width: 100%;
   min-height: 34px;
@@ -307,38 +303,271 @@ input:disabled {
   flex: none;
 }
 
-.progress-panel {
-  gap: 6px;
+/* ---------- Scan in progress ---------- */
+
+#searchForm {
+  position: relative;
 }
 
-.progress-head {
+.scan-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  border-radius: inherit;
+  background: rgba(241, 245, 249, 0.72);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  animation: scan-fade 160ms ease-out;
+}
+
+.scan-card {
+  display: grid;
+  gap: 12px;
+  width: min(420px, 100%);
+  padding: 16px;
+  border: 1px solid #dbe2ea;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+}
+
+.scan-head {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
   gap: 12px;
+  font-size: 15px;
 }
 
-.progress-head span {
+.scan-time {
+  flex: none;
   color: #475569;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
-progress {
-  width: 100%;
-  height: 8px;
-  border: 0;
-  border-radius: 999px;
+.scan-meter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.scan-bar {
+  flex: 1;
+  height: 10px;
   overflow: hidden;
-  background: #e2e8f0;
-  accent-color: #0f62fe;
-}
-
-progress::-webkit-progress-bar {
+  border-radius: 999px;
   background: #e2e8f0;
 }
 
-progress::-webkit-progress-value {
+.scan-bar__fill {
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
   background: #0f62fe;
-  transition: width 200ms ease;
+  transition: width 240ms ease;
+}
+
+/* No number to show yet: a moving stripe says that work has started. */
+.scan-bar.is-indeterminate .scan-bar__fill {
+  width: 35%;
+  animation: scan-slide 1.1s ease-in-out infinite;
+}
+
+.scan-percent {
+  flex: none;
+  min-width: 52px;
+  text-align: right;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  color: #0f3ca6;
+  font-variant-numeric: tabular-nums;
+}
+
+.scan-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.scan-stats > div {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.scan-stats dt {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.scan-stats dd {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* One fixed line, so the card does not jump as the text changes. */
+.scan-detail {
+  min-height: 18px;
+  overflow: hidden;
+  color: #64748b;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scan-cancel {
+  min-height: 38px;
+  border-color: #fecaca;
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.scan-cancel:hover:not(:disabled) {
+  background: #fef2f2;
+}
+
+@keyframes scan-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes scan-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scan-overlay,
+  .scan-bar.is-indeterminate .scan-bar__fill {
+    animation: none;
+  }
+
+  .scan-bar__fill {
+    transition: none;
+  }
+}
+
+/* ---------- Copy a date ---------- */
+
+.date-field {
+  display: grid;
+  gap: 4px;
+}
+
+.input-with-action {
+  display: flex;
+  gap: 6px;
+}
+
+.input-with-action input {
+  flex: 1;
+  min-width: 0;
+}
+
+.icon-button {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  padding: 0;
+}
+
+.icon-button svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: #475569;
+  stroke-width: 1.6;
+}
+
+.icon-button:hover:not(:disabled) svg {
+  stroke: #0f62fe;
+}
+
+.copy-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 0;
+  margin: -3px -6px;
+  padding: 3px 6px;
+  border-color: transparent;
+  background: transparent;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.copy-date svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  fill: none;
+  stroke: #64748b;
+  stroke-width: 1.6;
+  opacity: 0.55;
+}
+
+.copy-date:hover:not(:disabled),
+.copy-date:focus-visible {
+  border-color: #cbd5e1;
+  background: #ffffff;
+}
+
+.copy-date:hover svg,
+.copy-date:focus-visible svg {
+  stroke: #0f62fe;
+  opacity: 1;
+}
+
+.zone-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.zone-chip {
+  min-height: 26px;
+  padding: 2px 10px;
+  border-color: #bfdbfe;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #0f3ca6;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.zone-chip:hover:not(:disabled) {
+  border-color: #0f62fe;
+  background: #dbeafe;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  z-index: 10;
+  max-width: calc(100% - 24px);
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #0f172a;
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.3);
+  transform: translateX(-50%);
 }
 
 .results-head {
@@ -426,5 +655,9 @@ th {
 
   button.primary {
     flex: 1;
+  }
+
+  .scan-stats {
+    grid-template-columns: 1fr;
   }
 }

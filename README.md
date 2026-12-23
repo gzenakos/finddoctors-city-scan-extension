@@ -1,4 +1,4 @@
-# FindDoctors City Sweep Extension
+# Πού έχει ραντεβού; (FindDoctors Chrome extension)
 
 This Chrome extension runs the availability scan from your live `finddoctors.gov.gr` browser session, so you do not need to paste code into DevTools.
 
@@ -7,7 +7,8 @@ This Chrome extension runs the availability scan from your live `finddoctors.gov
 - Choose a `Ειδικότητα`, a `Νομός`, the `Φορείς ραντεβού` to include and a date range
 - Scans the whole prefecture from the live page session, with one search per provider type
 - Lists the cities that have free appointments, with the first available date, as soon as each one is found
-- Filters the cities by `groupName` and sorts them by name, first available date or distance from you
+- Filters the cities by time range (`Ζώνη ωρών`, for example 09:00 - 12:00) and sorts them by name, first available date, distance from you or distance from a postal code
+- Copies a date with one click, from the results or from the `Από` and `Έως` fields, and pastes one into those fields with Ctrl+V
 - Exports the list to CSV
 
 The full specification is in [docs/SPECIFICATIONS.md](docs/SPECIFICATIONS.md) (in Greek).
@@ -27,17 +28,21 @@ If the Chrome Web Store version is also installed, disable one of the two so tha
 
    `https://www.finddoctors.gov.gr/p-appointment/#/patients/search-appointment`
 
-2. From the main menu, click **Σάρωση Πόλεων**, or click the extension icon from any appointment page.
+2. Click the round yellow button under the site's home button (it is on every page after sign-in and can be dragged out of the way), or click the extension icon.
 3. Select the `Ειδικότητα` and the `Νομός`.
-4. Check the date range. The default is the next 120 days.
+4. Check the date range. The default is the next 60 days, which is as far ahead as the site lets you book.
 5. Click **Έναρξη σάρωσης**. Cities appear in the table while the scan runs.
-6. Filter by `groupName` or change the sorting if you want.
-7. Click **Εξαγωγή CSV** if you want the current list as a file.
+6. Filter by `Ζώνη ωρών` or change the sorting if you want.
+7. Click a time range in the table to open that provider in the site's own `Νέο Ραντεβού` flow. The extension stops at the step that lists the exact times. You book the appointment yourself with `Δέσμευση`.
+8. Click **Εξαγωγή CSV** if you want the current list as a file.
 
 ## Notes
 
 - The scan runs from the page context inside your signed-in tab because direct external requests were returning `403`.
 - The last settings, the lookup lists and the last results are kept in extension storage.
-- `Παράλληλες κλήσεις` controls how many requests run at the same time (1 to 6, default 4). `Παύση μετά από κάθε κλήση` adds a delay after each request.
-- If the site rejects requests, the scan continues and warns at the end that the results may be incomplete. Lower the parallel requests or add a pause and run it again.
-- `groupName` is discovered from slot-calendar calls, so it is based on the first available week found for each provider.
+- Up to 4 requests run at the same time.
+- The small clock under the round button counts down to the end of an idle session. It restarts when the page talks to the site's server, not when the mouse moves.
+- The site's own search form accepts dates up to 60 days ahead, so a result further away cannot be opened there.
+- `Απόσταση από ΤΚ` places a postal code using the postal codes and coordinates of the providers seen in your scans. Nothing is sent to an outside service. A postal code that no provider has is placed at the centre of the known codes that start with the same 3 or 4 digits, so the distance is then approximate.
+- A request that fails temporarily (HTTP 429, 502, 503, 504 or a network error) is retried twice. If it still fails, the scan continues and warns at the end that the results may be incomplete.
+- The time ranges (`groupName` in the site API) are discovered from slot-calendar calls, so they are based on the first available week found for each provider.

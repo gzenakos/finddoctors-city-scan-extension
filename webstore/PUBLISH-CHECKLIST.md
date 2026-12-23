@@ -23,7 +23,7 @@
 
 ### Single purpose description
 
-This extension helps users find available appointment cities and groupName values on finddoctors.gov.gr from their own signed-in session, using filters for speciality, prefecture, provider types, date range, and optional distance-based sorting.
+This extension helps users find available appointment cities and time ranges on finddoctors.gov.gr from their own signed-in session, using filters for speciality, prefecture, provider types, date range, and optional distance-based sorting.
 
 ### storage justification
 

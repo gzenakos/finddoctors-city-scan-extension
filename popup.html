@@ -3,15 +3,15 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>FindDoctors Σάρωση Πόλεων</title>
+    <title>Πού έχει ραντεβού; - FindDoctors</title>
     <link rel="stylesheet" href="popup.css">
   </head>
   <body>
     <main class="app">
       <header class="header">
         <div>
-          <h1>Σάρωση Πόλεων</h1>
-          <p>Δες σε ποιες πόλεις ενός νομού υπάρχουν ελεύθερα ραντεβού.</p>
+          <h1>Πού έχει ραντεβού;</h1>
+          <p>Ελεύθερα ραντεβού ανά πόλη στο finddoctors.gov.gr</p>
         </div>
         <span id="statusPill" class="pill pill--idle">Αδράνεια</span>
       </header>
@@ -45,18 +45,54 @@
               <button type="button" data-range="week">Μόνο επόμενη εβδομάδα</button>
               <button type="button" data-range="twoWeeks">Επόμενες 2 εβδομάδες</button>
               <button type="button" data-range="30">30 ημέρες</button>
+              <button type="button" data-range="60">60 ημέρες</button>
               <button type="button" data-range="120">120 ημέρες</button>
             </div>
             <div class="grid">
-              <label>
-                <span>Από</span>
-                <input id="startDate" type="datetime-local">
-              </label>
-              <label>
-                <span>Έως</span>
-                <input id="endDate" type="datetime-local">
-              </label>
+              <div class="date-field">
+                <label for="startDate">Από</label>
+                <div class="input-with-action">
+                  <input id="startDate" type="datetime-local">
+                  <button
+                    type="button"
+                    class="icon-button"
+                    data-copy-input="startDate"
+                    title="Αντιγραφή ημερομηνίας"
+                    aria-label="Αντιγραφή της ημερομηνίας «Από»"
+                  ><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-1a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1"/></svg></button>
+                  <button
+                    type="button"
+                    class="icon-button"
+                    data-paste-input="startDate"
+                    title="Επικόλληση ημερομηνίας"
+                    aria-label="Επικόλληση ημερομηνίας στο «Από»"
+                  ><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="12" rx="1.5"/><path d="M6 2.5v-.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v.5M8 6.5v5M5.8 9.3 8 11.5l2.2-2.2"/></svg></button>
+                </div>
+              </div>
+              <div class="date-field">
+                <label for="endDate">Έως</label>
+                <div class="input-with-action">
+                  <input id="endDate" type="datetime-local">
+                  <button
+                    type="button"
+                    class="icon-button"
+                    data-copy-input="endDate"
+                    title="Αντιγραφή ημερομηνίας"
+                    aria-label="Αντιγραφή της ημερομηνίας «Έως»"
+                  ><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-1a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1"/></svg></button>
+                  <button
+                    type="button"
+                    class="icon-button"
+                    data-paste-input="endDate"
+                    title="Επικόλληση ημερομηνίας"
+                    aria-label="Επικόλληση ημερομηνίας στο «Έως»"
+                  ><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="12" rx="1.5"/><path d="M6 2.5v-.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v.5M8 6.5v5M5.8 9.3 8 11.5l2.2-2.2"/></svg></button>
+                </div>
+              </div>
             </div>
+            <small class="hint">
+              Τα κουμπιά δίπλα σε κάθε πεδίο αντιγράφουν και επικολλούν την ημερομηνία, π.χ. 30/12/2026. Δουλεύουν και τα Ctrl+C και Ctrl+V.
+            </small>
           </div>
 
           <details class="advanced">
@@ -65,18 +101,6 @@
               <label><input id="isAfternoon" type="checkbox"> Απογευματινά επί πληρωμή</label>
               <label><input id="isCovid" type="checkbox"> Μόνο ιατρεία Covid-19</label>
             </div>
-            <div class="grid">
-              <label>
-                <span>Παράλληλες κλήσεις</span>
-                <input id="parallelRequests" type="number" min="1" max="6" step="1">
-                <small class="field-help">Από 1 έως 6. Περισσότερες σημαίνει ταχύτερη σάρωση.</small>
-              </label>
-              <label>
-                <span>Παύση μετά από κάθε κλήση (ms)</span>
-                <input id="delayMs" type="number" min="0" step="25">
-                <small class="field-help">Αύξησέ την αν το site αρχίσει να απορρίπτει κλήσεις.</small>
-              </label>
-            </div>
           </details>
         </fieldset>
 
@@ -84,18 +108,43 @@
 
         <div class="actions">
           <button id="runButton" class="primary" type="submit">Έναρξη σάρωσης</button>
-          <button id="cancelButton" type="button" hidden>Ακύρωση</button>
+        </div>
+
+        <!-- Covers the form while a scan runs. Cancel is the only action. -->
+        <div id="progressPanel" class="scan-overlay" hidden>
+          <section class="scan-card" aria-labelledby="progressTitle">
+            <div class="scan-head">
+              <strong id="progressTitle">Η σάρωση ξεκινά</strong>
+              <span id="durationText" class="scan-time"></span>
+            </div>
+            <div class="scan-meter">
+              <div
+                id="progressBar"
+                class="scan-bar"
+                role="progressbar"
+                aria-labelledby="progressTitle"
+                aria-valuemin="0"
+                aria-valuemax="100"
+              >
+                <div id="progressFill" class="scan-bar__fill"></div>
+              </div>
+              <span id="progressPercent" class="scan-percent">0%</span>
+            </div>
+            <dl class="scan-stats">
+              <div>
+                <dt>Πάροχοι που ελέγχθηκαν</dt>
+                <dd id="progressProviders">-</dd>
+              </div>
+              <div>
+                <dt>Πόλεις με ραντεβού</dt>
+                <dd id="progressCities">0</dd>
+              </div>
+            </dl>
+            <div id="progressText" class="scan-detail"></div>
+            <button id="cancelButton" class="scan-cancel" type="button">Ακύρωση σάρωσης</button>
+          </section>
         </div>
       </form>
-
-      <section id="progressPanel" class="panel progress-panel" hidden>
-        <div class="progress-head">
-          <strong id="progressTitle">Η σάρωση ξεκινά</strong>
-          <span id="durationText"></span>
-        </div>
-        <progress id="progressBar" max="100" value="0"></progress>
-        <div id="progressText" class="hint"></div>
-      </section>
 
       <div id="messageText" class="banner" role="status" hidden></div>
       <div id="warningText" class="banner banner--warning" role="alert" hidden></div>
@@ -108,7 +157,7 @@
 
         <div class="grid results-tools">
           <label>
-            <span>Ομάδα ωρών (groupName)</span>
+            <span>Ζώνη ωρών</span>
             <select id="groupNameSelect" disabled>
               <option value="">Όλες</option>
             </select>
@@ -119,10 +168,26 @@
               <option value="city">Πόλη (Α-Ω)</option>
               <option value="date">Πρώτη διαθέσιμη ημερομηνία</option>
               <option value="distance">Απόσταση από εμένα</option>
+              <option value="zip">Απόσταση από ΤΚ</option>
             </select>
+          </label>
+          <label id="zipField" hidden>
+            <span>Ταχυδρομικός κώδικας</span>
+            <input
+              id="zipInput"
+              type="text"
+              inputmode="numeric"
+              maxlength="6"
+              autocomplete="postal-code"
+              placeholder="π.χ. 15343"
+            >
           </label>
         </div>
         <div id="locationStatus" class="hint"></div>
+        <div class="hint">
+          Πάτησε μια ζώνη ωρών για να ανοίξει στο «Νέο Ραντεβού» του site, στον πάροχο με το νωρίτερο
+          ραντεβού. Το ραντεβού το κλείνεις εσύ εκεί, με το «Δέσμευση».
+        </div>
 
         <div class="table-wrap">
           <table id="resultsTable">
@@ -131,7 +196,7 @@
                 <th>Πόλη</th>
                 <th>Πρώτη διαθέσιμη</th>
                 <th class="col-distance">Απόσταση</th>
-                <th>Ομάδα ωρών</th>
+                <th>Ζώνη ωρών</th>
                 <th>Φορείς</th>
                 <th class="col-number">Πάροχοι</th>
               </tr>
@@ -141,6 +206,8 @@
         </div>
       </section>
     </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
     <script src="popup.js"></script>
   </body>
