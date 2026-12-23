@@ -38,13 +38,24 @@ If the Chrome Web Store version is also installed, disable one of the two so tha
 
 ## Tests
 
-The scan engine has automated tests that run against a fake site:
+The scan engine and the logic of the window have automated tests:
 
 ```
 node --test tests/
 ```
 
-The window, the background worker and the code that runs on the site page are checked by hand.
+- `tests/bridge.test.js` runs the scan engine against a fake site.
+- `tests/popup.test.js` checks dates, the type-to-pick lists, postal codes, distances and the CSV.
+
+The rest is checked by hand. `tests/harness/` is a stand-in for the appointment site that loads the real files of the extension and answers with sample data, so the window can be tried without signing in:
+
+```
+python -m http.server 8793
+```
+
+Then open `http://127.0.0.1:8793/tests/harness/`. The options are listed at the top of `tests/harness/index.html`.
+
+`scripts/capture-screenshots.ps1` takes the two Chrome Web Store screenshots from that page.
 
 ## Notes
 

@@ -70,7 +70,7 @@ Declare these accurately in the dashboard:
 - Extension ZIP: `dist/finddoctors-city-scan-extension-<version>.zip`
 - Extension icons: `icons/`
 - Small promo image: `webstore-assets/small-promo-440x280.png`
-- Screenshots, taken from the real window with sample data: `webstore-assets/screenshot-1280x800.png` (results) and `webstore-assets/screenshot-search-1280x800.png` (search form)
+- Screenshots, taken from the real window with sample data by `scripts/capture-screenshots.ps1`: `webstore-assets/screenshot-1280x800.png` (results) and `webstore-assets/screenshot-search-1280x800.png` (search form)
 
 ## Before submitting
 

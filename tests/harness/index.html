@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="el">
+  <head>
+    <meta charset="utf-8">
+    <title>Δοκιμαστικό site</title>
+    <link rel="stylesheet" href="../../content.css">
+    <style>
+      body {
+        margin: 0;
+        font-family: Arial, sans-serif;
+        background: #e5e7eb;
+      }
+
+      .home {
+        position: absolute;
+        top: 20px;
+        right: 35px;
+        width: 40px;
+        height: 40px;
+        border: 0;
+        border-radius: 50%;
+        background: #ffffff;
+        font-size: 10px;
+      }
+
+      .card {
+        width: 420px;
+        margin: 30px auto;
+        padding: 16px;
+        background: #ffffff;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      A stand-in for the appointment site, for trying the extension without
+      signing in. It loads the real files of the extension from the repository
+      and answers their requests with sample data.
+
+      Serve the repository root and open this page:
+
+        python -m http.server 8793
+        http://127.0.0.1:8793/tests/harness/
+
+      Options in the address, e.g. ?latency=300&flaky=1
+
+        latency=MS  how long each request takes (default 60)
+        fail=1      one provider check always fails with 429, and the
+                    prefecture search of provider type 19 is refused
+        flaky=1     two provider checks fail once or twice, then work
+        nocity=1    one doctor's record has no city
+        none=1      no provider has a free appointment
+        demo=form   opens the window with the form filled in
+        demo=scan   also runs a scan
+        demo=open   also opens the providers of one city
+    -->
+    <button class="mat-mini-fab home">home</button>
+    <section class="login-div">
+      <div class="card">
+        <div class="body"><button>Νέο Ραντεβού</button></div>
+      </div>
+    </section>
+
+    <script>
+      const options = new URLSearchParams(window.location.search);
+      const stats = (window.__stats = { calls: {}, active: 0, maxActive: 0, total: 0, flaky: {} });
+      const DAY_MS = 24 * 60 * 60 * 1000;
+
+      const cities = [
+        "Αθήνα", "Πειραιάς", "Κερατσίνι", "Μαρούσι", "Γλυφάδα", "Χαλάνδρι",
+        "Περιστέρι", "Καλλιθέα", "Νίκαια", "Ίλιον", "Αιγάλεω", "Ραφήνα"
+      ].map((name, index) => ({ id: index + 1, name }));
+
+      // Every third city has a doctor, every second one has two health units.
+      function doctorsOf(city) {
+        if (city.id % 3 !== 0) {
+          return [];
+        }
+        const hasCity = !(options.get("nocity") && city.id === 6);
+        return [
+          {
+            amka: `d${city.id}`,
+            lastName: "ΙΑΤΡΕΙΟ ΠΑΘΟΛΟΓΟΥ",
+            firstName: `(δείγμα ${city.id})`,
+            cityId: null,
+            cityName: hasCity ? city.name.toUpperCase() : null,
+            lattitude: 37.9 + city.id / 100,
+            longitude: 23.7
+          }
+        ];
+      }
+
+      function unitsOf(city) {
+        if (city.id % 2 !== 1) {
+          return [];
+        }
+        const name = city.name.toUpperCase();
+        return [
+          {
+            hunit: city.id * 10 + 1,
+            name: `Κ.Υ. ${name}`,
+            city: city.name,
+            citylnk: city.id,
+            // One postal code is written with a space, as the site sometimes does.
+            zip: city.id === 5 ? "155 01" : String(15000 + city.id * 100 + 1),
+            lattitude: 38 + city.id / 100,
+            longitude: 23.6
+          },
+          { hunit: city.id * 10 + 2, name: `Τ.ΟΜ.Υ. ${name}`, city: city.name, citylnk: city.id }
+        ];
+      }
+
+      function firstAvailable(id) {
+        if (options.get("fail") && id === "11") {
+          return { status: 429, data: "slow down" };
+        }
+        if (options.get("flaky") && (id === "31" || id === "51")) {
+          stats.flaky[id] = (stats.flaky[id] || 0) + 1;
+          if (stats.flaky[id] <= (id === "31" ? 1 : 2)) {
+            return { status: id === "31" ? 429 : 503, data: "busy" };
+          }
+        }
+        // The second unit of every city has nothing free.
+        if (options.get("none") || id.endsWith("2")) {
+          return { status: 200, data: null };
+        }
+        const daysAhead = (parseInt(id.replace(/\D/g, ""), 10) % 9) + 1;
+        return { status: 200, data: new Date(Date.now() + daysAhead * DAY_MS).toISOString() };
+      }
+
+      function answer(name, body) {
+        const everyCityOrOne = (pick) =>
+          body.cityID === null
+            ? cities.flatMap(pick)
+            : pick(cities.find((city) => city.id === body.cityID));
+
+        switch (name) {
+          case "gen/getspecialities":
+            return {
+              status: 200,
+              data: [
+                { speciality: 14, name: "ΠΑΘΟΛΟΓΟΣ" },
+                { speciality: 13, name: "ΟΦΘΑΛΜΙΑΤΡΟΣ" },
+                { speciality: 7, name: "ΚΑΡΔΙΟΛΟΓΟΣ" }
+              ]
+            };
+          case "gen/getHealthUnitTypes":
+            return {
+              status: 200,
+              data: [
+                { hUnitType: 1, name: "x" },
+                { hUnitType: 18, name: "y" },
+                { hUnitType: 19, name: "Ιδιώτες συμβεβλημένοι με τον ΕΟΠΥΥ" },
+                { hUnitType: 20, name: "Ιδιώτες" }
+              ]
+            };
+          case "gen/getprefectures":
+            return { status: 200, data: [{ id: 5, name: "ΑΤΤΙΚΗΣ" }, { id: 9, name: "ΑΧΑΪΑΣ" }] };
+          case "gen/getcity":
+            return { status: 200, data: cities };
+          case "rv/searchdoctors":
+            if (options.get("fail") && body.cityID === null && body.foreasID === 19) {
+              return { status: 403, data: "no" };
+            }
+            return { status: 200, data: everyCityOrOne(doctorsOf) };
+          case "rv/searchhunits":
+            return { status: 200, data: everyCityOrOne(unitsOf) };
+          case "rv/firstavailableslot":
+            return firstAvailable(String(body.hunit || body.i_amka));
+          case "rv/getslotsinit":
+            return {
+              status: 200,
+              data: [
+                { groupName: body.hunit ? "09:00 - 12:00" : "15:00 - 18:00", freeSlots: 3 },
+                { groupName: "06:00 - 09:00", freeSlots: 0 }
+              ]
+            };
+          default:
+            return { status: 404, data: "?" };
+        }
+      }
+
+      // The extension only ever calls the site's API, so every fetch is answered here.
+      window.fetch = async (url, request = {}) => {
+        const name = url.split("/api/v1/")[1].split("/").slice(0, 2).join("/");
+        stats.calls[name] = (stats.calls[name] || 0) + 1;
+        stats.total += 1;
+        stats.active += 1;
+        stats.maxActive = Math.max(stats.maxActive, stats.active);
+
+        try {
+          await new Promise((resolve, reject) => {
+            const timer = setTimeout(resolve, Number(options.get("latency") || 60));
+            request.signal?.addEventListener("abort", () => {
+              clearTimeout(timer);
+              reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+            });
+          });
+
+          const { status, data } = answer(name, request.body ? JSON.parse(request.body) : null);
+          return {
+            ok: status < 400,
+            status,
+            statusText: status === 200 ? "OK" : "Error",
+            text: async () => (data === null ? "" : JSON.stringify(data))
+          };
+        } finally {
+          stats.active -= 1;
+        }
+      };
+
+      navigator.geolocation.getCurrentPosition = (done) =>
+        done({ coords: { latitude: 37.98, longitude: 23.72, accuracy: 25 } });
+      window.location.hash = "#/patients/main-menu";
+    </script>
+
+    <script src="chrome-stub.js"></script>
+    <iframe name="bg" src="bg.html" hidden></iframe>
+    <script src="../../site-navigator.js"></script>
+    <script src="../../content.js"></script>
+
+    <script>
+      // Demo mode, used for the store screenshots.
+      const demo = options.get("demo");
+      if (demo) {
+        (async () => {
+          const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+          await wait(500);
+          document.getElementById("fd-city-sweep-action").click();
+          await wait(900);
+
+          const page = document.querySelector("iframe.fd-city-sweep-modal__frame").contentDocument;
+          const view = page.defaultView;
+          const type = (id, value) => {
+            const field = page.getElementById(id);
+            field.value = value;
+            field.dispatchEvent(new view.Event("input", { bubbles: true }));
+            field.dispatchEvent(new view.Event("change", { bubbles: true }));
+          };
+          type("specialityInput", "ΠΑΘΟΛΟΓΟΣ");
+          type("prefectureInput", "ΑΤΤΙΚΗΣ");
+
+          if (demo !== "form") {
+            page.getElementById("searchForm").requestSubmit();
+            await wait(300);
+            for (let tries = 0; tries < 200 && !page.getElementById("progressPanel").hidden; tries += 1) {
+              await wait(100);
+            }
+            await wait(200);
+            if (demo === "open") {
+              page.querySelectorAll(".row-toggle")[1]?.click();
+            }
+          }
+          document.title = "ready";
+        })();
+      }
+    </script>
+  </body>
+</html>

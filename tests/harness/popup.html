@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Extension window of the harness</title>
+<script>
+  // Shows the real popup.html, with the chrome.* stand-in loaded before its
+  // script. The address keeps its query string, so "?embedded=1" still works.
+  fetch("../../popup.html")
+    .then((response) => response.text())
+    .then((html) => {
+      const page = html
+        .replace("<head>", '<head><base href="../../">')
+        .replace(
+          '<script src="popup.js"><\/script>',
+          '<script src="tests/harness/chrome-stub.js"><\/script><script src="popup.js"><\/script>'
+        );
+      document.open();
+      document.write(page);
+      document.close();
+    });
+</script>
