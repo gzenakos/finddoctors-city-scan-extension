@@ -75,5 +75,5 @@ Also certify all three limited-use statements.
 ## Notes
 
 - If you only want direct install by link, choose `Unlisted`.
-- The map loads its pictures from `tile.openstreetmap.org` when the user opens it. Say so if the review asks about network requests. No user data goes with them.
+- The map loads its pictures from `maps.geoapify.com` (Geoapify) when the user opens it. Check that `TILE_KEY` in `map-view.js` holds the project's key before packaging. Say so if the review asks about network requests. No user data goes with them.
 - If Google rejects the first submission, the most likely review topics are host permission scope and privacy disclosures, not the packaging itself.

@@ -88,7 +88,6 @@ const elements = Object.fromEntries(
     "zipField",
     "zipInput",
     "locationStatus",
-    "resultsTable",
     "resultsBody",
     "listViewButton",
     "mapViewButton",
@@ -637,90 +636,110 @@ function dateCell(value) {
   )}">${escapeHtml(formatDay(value, true))}${COPY_ICON}</button>`;
 }
 
-// A time range is a button when the result can be opened in the site's own
-// search: the scan kept its providers and no scan is running.
-function zoneCell(row) {
-  const zones = row.groupNames || [];
-  if (!zones.length) {
-    return "-";
-  }
-
-  if (!canOpenBooking(row)) {
-    return escapeHtml(zones.join(", "));
-  }
-  return zoneButtons(row, zones, null);
-}
-
-// An arrow at the end of a time range says that it is a button that goes on.
+// An arrow at the end of a button says that it goes on to the site.
 const OPEN_ICON =
   '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>';
 
+// A result can be opened in the site's own search when the scan kept its
+// providers, no scan is running and the window belongs to a tab of the site.
 function canOpenBooking(row) {
   return (
     Array.isArray(row.providers) && row.providers.length > 0 && !isRunning() && isSiteTab(currentTab)
   );
 }
 
-// With a provider index the buttons open that provider. Without one they open
-// the provider of the city that has the earliest appointment in that range.
-function zoneButtons(row, zones, providerIndex) {
-  const providerAttribute =
-    providerIndex === null ? "" : ` data-provider-index="${providerIndex}"`;
+// The providers of a city to show: all of them, or with a time range chosen
+// only those that have it. Each keeps its place in the row, which is how a
+// button names its provider.
+function providersWithZone(row, zone) {
+  return (row.providers || [])
+    .map((provider, index) => ({ provider, index }))
+    .filter(({ provider }) => !zone || (provider.groupNames || []).includes(zone));
+}
 
+// One button for each time range of a provider. It says what it does, so the
+// list needs no instructions.
+function zoneButtons(row, zones, providerIndex) {
   return `<div class="zone-list">${zones
     .map(
       (zone) =>
-        `<button type="button" class="zone-chip" data-city-id="${escapeHtml(
+        `<button type="button" class="book-button" data-city-id="${escapeHtml(
           String(row.cityId)
-        )}" data-zone="${escapeHtml(
+        )}" data-zone="${escapeHtml(zone)}" data-provider-index="${providerIndex}" title="Ανοίγει το «Νέο Ραντεβού» του site σε αυτόν τον πάροχο">Κλείσε ραντεβού · ${escapeHtml(
           zone
-        )}"${providerAttribute} title="Κλείσε ραντεβού: ανοίγει στο «Νέο Ραντεβού» του site" aria-label="Κλείσε ραντεβού, ζώνη ${escapeHtml(
-          zone
-        )}">${escapeHtml(zone)}${OPEN_ICON}</button>`
+        )}${OPEN_ICON}</button>`
     )
     .join("")}</div>`;
 }
 
-// The city name, with an arrow that opens the list of its providers.
-function cityCell(row) {
-  const name = `<strong>${escapeHtml(row.cityName || "")}</strong>`;
-  if (!Array.isArray(row.providers) || !row.providers.length) {
-    return name;
-  }
-
-  const isOpen = expandedCities.has(String(row.cityId));
-  return `<div class="city-cell"><button type="button" class="row-toggle" data-toggle-city="${escapeHtml(
-    String(row.cityId)
-  )}" aria-expanded="${isOpen}" aria-label="Πάροχοι: ${escapeHtml(
-    row.cityName || ""
-  )}" title="Πάροχοι της πόλης">▸</button>${name}</div>`;
-}
-
-function providersRow(row) {
-  if (!expandedCities.has(String(row.cityId)) || !Array.isArray(row.providers)) {
-    return "";
-  }
-
-  const items = row.providers.map((provider, index) => providerCard(row, provider, index, false)).join("");
-  return `<tr class="detail-row"><td colspan="6"><ul class="providers">${items}</ul></td></tr>`;
-}
-
-// One provider: its name, provider type, first date and time ranges. The map
-// also says which city it is in, which the table already shows.
+// One provider: its name, provider type, first date and a button for each time
+// range. The map also says which city it is in, which a city card already shows.
 function providerCard(row, provider, index, withCity) {
-  const zones = provider.groupNames || [];
-  const details = [
-    withCity ? (row.cityName || "").trim() : "",
-    provider.foreaName || "",
-    `πρώτο ραντεβού ${formatDay(provider.firstAvailable, true)}`
-  ].filter(Boolean);
+  const chosenZone = elements.groupNameSelect.value;
+  const zones = (provider.groupNames || []).filter((zone) => !chosenZone || zone === chosenZone);
+  const details = [withCity ? (row.cityName || "").trim() : "", provider.foreaName || ""]
+    .filter(Boolean)
+    .map(escapeHtml);
+  details.push(`πρώτο ραντεβού ${dateCell(provider.firstAvailable)}`);
 
   return `<li class="provider">
     <div class="provider-main">
       <strong>${escapeHtml(provider.name || "")}</strong>
-      <span class="hint">${escapeHtml(details.join(" · "))}</span>
+      <span class="hint">${details.join(" · ")}</span>
     </div>
-    ${canOpenBooking(row) ? zoneButtons(row, zones, index) : `<span>${escapeHtml(zones.join(", "))}</span>`}
+    ${
+      canOpenBooking(row)
+        ? zoneButtons(row, zones, index)
+        : `<span class="zone-text">${escapeHtml(zones.join(", "))}</span>`
+    }
+  </li>`;
+}
+
+// One city. It shows the provider with the earliest appointment, and a button
+// brings out the rest, so the quickest way to book is in sight with the name
+// of the provider on it.
+function cityCard(row) {
+  const cityId = String(row.cityId);
+  const shown = providersWithZone(row, elements.groupNameSelect.value);
+  const meta = [];
+  if (shown.length) {
+    meta.push(plural(shown.length, "πάροχος", "πάροχοι"));
+  }
+  if (distanceFrom && row.distanceKm !== null && row.distanceKm !== undefined) {
+    meta.push(formatDistanceKm(row.distanceKm));
+  }
+
+  let body = "";
+  if (shown.length) {
+    const isOpen = expandedCities.has(cityId);
+    const others = shown.length - 1;
+    const cards = (isOpen ? shown : shown.slice(0, 1))
+      .map(({ provider, index }) => providerCard(row, provider, index, false))
+      .join("");
+    const more = others
+      ? `<button type="button" class="city-more" data-toggle-city="${escapeHtml(
+          cityId
+        )}" aria-expanded="${isOpen}">${
+          isOpen ? "Μόνο ο νωρίτερος" : `+${plural(others, "ακόμη πάροχος", "ακόμη πάροχοι")}`
+        }</button>`
+      : "";
+    body = `<ul class="providers">${cards}</ul>${more}`;
+  } else {
+    // A result of an older version has no providers, only the city's totals.
+    const details = [
+      `πρώτο ραντεβού ${dateCell(row.firstAvailable)}`,
+      escapeHtml((row.groupNames || []).join(", ")),
+      escapeHtml((row.foreas || []).map((forea) => forea.foreaName).join(", "))
+    ].filter(Boolean);
+    body = `<span class="hint">${details.join(" · ")}</span>`;
+  }
+
+  return `<li class="city">
+    <div class="city-head">
+      <strong>${escapeHtml(row.cityName || "")}</strong>
+      <span class="hint">${escapeHtml(meta.join(" · "))}</span>
+    </div>
+    ${body}
   </li>`;
 }
 
@@ -732,7 +751,7 @@ function placesOf(rows) {
   let withoutPosition = 0;
 
   for (const row of rows) {
-    (row.providers || []).forEach((provider, index) => {
+    providersWithZone(row, elements.groupNameSelect.value).forEach(({ provider, index }) => {
       const latitude = Number(provider.coordinate?.latitude);
       const longitude = Number(provider.coordinate?.longitude);
       if (!provider.coordinate || !Number.isFinite(latitude) || !Number.isFinite(longitude)) {
@@ -760,8 +779,8 @@ function renderMapDetails() {
     : "";
 }
 
-// Draws the map when it is the view on screen. The map asks OpenStreetMap for
-// its pictures, so nothing is requested until the user opens it.
+// Draws the map when it is the view on screen. The map asks Geoapify for its
+// pictures, so nothing is requested until the user opens it.
 function renderMap() {
   // A hidden map has no size to draw into; it is drawn when it is shown.
   if (resultsView !== "map" || !elements.mapCanvas.clientWidth) {
@@ -831,6 +850,9 @@ function renderMap() {
         "πάροχοι δεν έχουν θέση και φαίνονται"
       )} μόνο στη λίστα.`;
     }
+    if (!fdMapView.hasTiles) {
+      note += " Ο χάρτης δείχνει προς το παρόν μόνο τις θέσεις, χωρίς δρόμους.";
+    }
   }
   elements.mapNote.textContent = note;
   renderMapDetails();
@@ -855,13 +877,7 @@ async function openBooking(button) {
     (candidate) => String(candidate.cityId) === button.dataset.cityId
   );
   const zone = button.dataset.zone;
-  const providers = row?.providers || [];
-  // A button in the provider list names its provider. Otherwise take the first
-  // with this time range: the providers are sorted by first available date.
-  const provider =
-    button.dataset.providerIndex !== undefined
-      ? providers[Number(button.dataset.providerIndex)]
-      : providers.find((candidate) => (candidate.groupNames || []).includes(zone));
+  const provider = (row?.providers || [])[Number(button.dataset.providerIndex)];
   if (!provider) {
     showToast("Δεν βρέθηκε πάροχος για αυτή τη ζώνη ωρών.");
     return;
@@ -951,7 +967,7 @@ async function handleResultsClick(event) {
       expandedCities.add(cityId);
     }
     renderResults(true);
-    // The table was redrawn, so put the keyboard back on the same arrow.
+    // The list was redrawn, so put the keyboard back on the same button.
     elements.resultsBody.querySelector(`[data-toggle-city="${CSS.escape(cityId)}"]`)?.focus();
     return;
   }
@@ -997,28 +1013,13 @@ function renderResults(force = false) {
   elements.tabCount.hidden = !results.length;
   // A list exported in the middle of a scan would look complete without being so.
   elements.exportButton.disabled = !rows.length || isRunning();
-  elements.resultsTable.classList.toggle("has-distance", Boolean(distanceFrom));
 
   if (!rows.length) {
-    elements.resultsBody.innerHTML = `<tr><td colspan="6" class="empty">${escapeHtml(
-      emptyResultsText()
-    )}</td></tr>`;
+    elements.resultsBody.innerHTML = `<li class="empty">${escapeHtml(emptyResultsText())}</li>`;
     return;
   }
 
-  elements.resultsBody.innerHTML = rows
-    .map(
-      (row) => `
-        <tr>
-          <td>${cityCell(row)}</td>
-          <td>${dateCell(row.firstAvailable)}</td>
-          <td class="col-distance">${escapeHtml(formatDistanceKm(row.distanceKm))}</td>
-          <td>${zoneCell(row)}</td>
-          <td>${escapeHtml((row.foreas || []).map((forea) => forea.foreaName).join(", ") || "-")}</td>
-          <td class="col-number">${escapeHtml(String(row.providerMatches ?? 0))}</td>
-        </tr>${providersRow(row)}`
-    )
-    .join("");
+  elements.resultsBody.innerHTML = rows.map(cityCard).join("");
 }
 
 // ---------- Tabs ----------
@@ -1590,8 +1591,39 @@ for (const [name, input, items] of [
   ["prefecture", elements.prefectureInput, () => lookups.prefectures]
 ]) {
   input.addEventListener("input", () => clearFieldError(name));
-  // Typing over the current value is the common case, so select it on entry.
-  input.addEventListener("focus", () => input.select());
+
+  // The browser narrows the list by what the field holds, so a field that
+  // already names an item would offer only that one. On entry the name steps
+  // aside into the hint of the field and the whole list shows. Leaving without
+  // choosing or typing puts it back.
+  const hint = input.placeholder;
+  const putBack = () => {
+    if (input.dataset.previous !== undefined) {
+      if (!input.value) {
+        input.value = input.dataset.previous;
+      }
+      delete input.dataset.previous;
+      input.placeholder = hint;
+    }
+  };
+  input.addEventListener("focus", () => {
+    const item = comboItem(input, items());
+    if (item && normalizeText(item.name) === normalizeText(input.value)) {
+      input.dataset.previous = item.name;
+      input.placeholder = item.name;
+      input.value = "";
+    } else {
+      // Text that names nothing yet is kept, selected for typing over.
+      input.select();
+    }
+  });
+  input.addEventListener("blur", putBack);
+  // Enter starts the scan without leaving the field, so the name goes back first.
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      putBack();
+    }
+  });
   // On leaving the field, what was typed becomes the full name from the list.
   input.addEventListener("change", () => {
     const item = comboItem(input, items());

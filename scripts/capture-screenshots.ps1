@@ -4,7 +4,13 @@
 # Needs Python (to serve the repository), Edge or Chrome (to take the
 # pictures) and a network connection for the map. The browser runs hidden,
 # with a throwaway profile.
-param([int]$Port = 8795)
+#
+# -Only takes just the named pictures, for example: -Only open,form
+param(
+  [int]$Port = 8795,
+  [ValidateSet("open", "form", "map")]
+  [string[]]$Only = @("open", "form", "map")
+)
 
 $ErrorActionPreference = "Stop"
 
@@ -38,7 +44,7 @@ $server = Start-Process -FilePath "python" -PassThru -WindowStyle Hidden -Argume
 try {
   Start-Sleep -Seconds 1
 
-  foreach ($mode in $shots.Keys) {
+  foreach ($mode in ($shots.Keys | Where-Object { $Only -contains $_ })) {
     $target = Join-Path $assetsDir $shots[$mode]
     Remove-Item $target -ErrorAction SilentlyContinue
 

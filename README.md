@@ -33,9 +33,9 @@ If the Chrome Web Store version is also installed, disable one of the two so tha
 2. Click the round button with the radar logo under the site's home button (it is on every page after sign-in and can be dragged out of the way), or click the extension icon.
 3. Type or pick the `Ειδικότητα` and the `Νομός`.
 4. Pick the range from the `Διάστημα` list. The default is the next 60 days, which is as far ahead as the site lets you book. `Συγκεκριμένες ημερομηνίες…` shows the two date fields.
-5. Click **Έναρξη σάρωσης**. Cities appear in the table while the scan runs.
+5. Click **Έναρξη σάρωσης**. Cities appear in the results list while the scan runs.
 6. Filter by `Ζώνη ωρών` or change the sorting if you want.
-7. Click a time range in the table to open the provider with the earliest appointment in the site's own `Νέο Ραντεβού` flow, or open a city with the arrow next to it and pick a provider yourself. The extension stops at the step that lists the exact times. You book the appointment yourself with `Δέσμευση`.
+7. Each city is a card that shows its provider with the earliest appointment. Click `Κλείσε ραντεβού` on a provider to open it in the site's own `Νέο Ραντεβού` flow, or click `+N ακόμη πάροχοι` to see the other providers of the city and pick one yourself. The extension stops at the step that lists the exact times. You book the appointment yourself with `Δέσμευση`.
 8. Click **Εξαγωγή CSV** if you want the current list as a file.
 
 ## Packages
@@ -70,8 +70,8 @@ Then open `http://127.0.0.1:8793/tests/harness/`. The options are listed at the 
 - The scan runs from the page context inside your signed-in tab because direct external requests were returning `403`.
 - The last settings, the lookup lists and the last results are kept in extension storage.
 - Up to 4 requests run at the same time.
-- The map is drawn by the extension itself. Its pictures come from `tile.openstreetmap.org`, and only when you open the `Χάρτης` view. That server sees which area is shown, not what you searched for.
-- The small clock under the round button counts down to the end of an idle session. It restarts when the page talks to the site's server, not when the mouse moves. Hover over the clock for a round renew button that restarts it with one light request. It counts from 6 minutes, the longest idle time a session was measured to survive. The real limit is somewhere between 6.3 and 7.6 minutes, so the session may live a little longer than the clock says.
+- The map is drawn by the extension itself. Its pictures come from Geoapify (`maps.geoapify.com`), and only when you open the `Χάρτης` view. That server sees which area is shown, not what you searched for. The map needs the project's Geoapify key in `TILE_KEY` at the top of `map-view.js`; without it the pins are shown on a plain background.
+- The small clock under the round button counts down to the end of an idle session. It restarts when the page talks to the site's server, not when the mouse moves. Hover over the clock for a round renew button that restarts it with one light request. It counts from 6 minutes, the longest idle time a session was measured to survive. The real limit is somewhere between 6.3 and 7.1 minutes, so the session may live a little longer than the clock says.
 - The site's own search form accepts dates up to 60 days ahead, so a result further away cannot be opened there.
 - `Απόσταση από ΤΚ` places a postal code using the postal codes and coordinates of the providers seen in your scans. Nothing is sent to an outside service. A postal code that no provider has is placed at the centre of the known codes that start with the same 3 or 4 digits, so the distance is then approximate.
 - A request that fails temporarily (HTTP 429, 502, 503, 504 or a network error) is retried twice. If it still fails, the scan continues and warns at the end that the results may be incomplete.

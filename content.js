@@ -10,14 +10,14 @@ const ACTION_ID = "fd-city-sweep-action";
 const MODAL_ID = "fd-city-sweep-modal";
 const BUTTON_POSITION_KEY = "fdCitySweepButtonPosition";
 const DOCK_ID = "fd-city-sweep-dock";
-const BUTTON_SIZE = 40;
+const BUTTON_SIZE = 56;
 // The round button plus the session clock under it.
-const DOCK_HEIGHT = 60;
+const DOCK_HEIGHT = BUTTON_SIZE + 25;
 const ACTIVITY_KEY = "fdCitySweepLastActivity";
 const API_PATH = "/p-appointment/api/";
 // How long the site keeps a session that sends nothing to its server. Measured
 // on 23/12/2026: a session was alive after 6.3 idle minutes and gone after
-// 7.6. The clock counts from the longest time seen to be safe, so it never
+// 7.1. The clock counts from the longest time seen to be safe, so it never
 // promises more than the site gives.
 const SESSION_IDLE_MINUTES = 6;
 const DRAG_THRESHOLD = 5;
@@ -223,9 +223,20 @@ function renderClock() {
   }
   clock.classList.toggle("is-low", leftSeconds > 60 && leftSeconds <= 120);
   clock.classList.toggle("is-over", expired || (leftSeconds > 0 && leftSeconds <= 60));
+
+  // Once the time is up the renew button stays in sight and says what it will
+  // do: it tries once more and, if the session is gone, opens the sign-in page.
+  const renew = document.querySelector(`#${DOCK_ID} .fd-city-sweep-renew`);
+  if (renew && renew.classList.contains("is-needed") !== expired) {
+    renew.classList.toggle("is-needed", expired);
+    const label = expired ? RENEW_LABEL_EXPIRED : RENEW_LABEL;
+    renew.title = label;
+    renew.setAttribute("aria-label", label);
+  }
 }
 
-// Until the user moves it, the button sits right under the site's home button.
+// Until the user moves it, the button sits right under the site's home button,
+// centred on it: it is a little wider, so that the logo can be read.
 function defaultButtonPosition() {
   const home = Array.from(document.querySelectorAll("button.mat-mini-fab")).find(
     (candidate) => candidate.textContent.trim() === "home"
@@ -236,7 +247,7 @@ function defaultButtonPosition() {
 
   const rect = home.getBoundingClientRect();
   return {
-    right: viewportWidth() - rect.right,
+    right: Math.max(0, viewportWidth() - rect.right - (BUTTON_SIZE - rect.width) / 2),
     top: rect.bottom + window.scrollY + 8
   };
 }
@@ -352,8 +363,8 @@ function createFloatingButton() {
   const renew = document.createElement("button");
   renew.type = "button";
   renew.className = "fd-city-sweep-renew";
-  renew.setAttribute("aria-label", "Ανανέωση της συνεδρίας");
-  renew.title = "Ανανέωση της συνεδρίας: στέλνει μία κλήση στο site, ώστε ο χρόνος να ξεκινήσει από την αρχή.";
+  renew.setAttribute("aria-label", RENEW_LABEL);
+  renew.title = RENEW_LABEL;
   renew.innerHTML = `
     <svg viewBox="0 0 16 16" focusable="false" aria-hidden="true">
       <path d="M13 8a5 5 0 1 1-1.6-3.7" />
@@ -368,6 +379,19 @@ function createFloatingButton() {
 
   dock.append(button, clock, renew);
   return dock;
+}
+
+const RENEW_LABEL =
+  "Ανανέωση της συνεδρίας: στέλνει μία κλήση στο site, ώστε ο χρόνος να ξεκινήσει από την αρχή.";
+const RENEW_LABEL_EXPIRED =
+  "Ο χρόνος τελείωσε. Πάτησε για έλεγχο: αν η συνεδρία έχει λήξει, ανοίγει η σελίδα σύνδεσης.";
+
+// A session that has ended cannot be renewed, so the only way on is to sign in
+// again. The address changes only after the "#", which loads nothing by
+// itself, so the page is loaded again to start clean.
+function goToSignIn() {
+  window.location.hash = "#/patients/patients-login";
+  window.location.reload();
 }
 
 async function renewSession(renew) {
@@ -388,7 +412,7 @@ async function renewSession(renew) {
     noteActivity(Date.now());
     renderClock();
   } else if (result?.status === 401 || result?.status === 403) {
-    fdSiteNavigator.showStatus("Η συνεδρία έχει ήδη λήξει. Συνδέσου ξανά στο site.");
+    goToSignIn();
   } else {
     fdSiteNavigator.showStatus("Η ανανέωση δεν έγινε: το site δεν απάντησε. Δοκίμασε ξανά.");
   }

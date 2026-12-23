@@ -249,11 +249,6 @@
           </label>
         </div>
         <div id="locationStatus" class="hint"></div>
-        <div class="hint">
-          <strong>Για να κλείσεις ραντεβού, πάτησε μια πράσινη ώρα.</strong> Ανοίγει το «Νέο Ραντεβού» του
-          site στον πάροχο με το νωρίτερο ραντεβού, και εκεί πατάς «Δέσμευση». Με το βέλος δίπλα στην
-          πόλη βλέπεις όλους τους παρόχους της και διαλέγεις εσύ.
-        </div>
 
         <div class="view-switch" role="group" aria-label="Προβολή αποτελεσμάτων">
           <button id="listViewButton" type="button" class="is-active" aria-pressed="true">Λίστα</button>
@@ -266,20 +261,8 @@
           <div id="mapDetails" class="map-details"></div>
         </div>
 
-        <div id="listPanel" class="table-wrap">
-          <table id="resultsTable">
-            <thead>
-              <tr>
-                <th>Πόλη</th>
-                <th>Πρώτη διαθέσιμη</th>
-                <th class="col-distance">Απόσταση</th>
-                <th>Ζώνη ωρών</th>
-                <th>Φορείς</th>
-                <th class="col-number">Πάροχοι</th>
-              </tr>
-            </thead>
-            <tbody id="resultsBody"></tbody>
-          </table>
+        <div id="listPanel" class="list-wrap">
+          <ul id="resultsBody" class="cities"></ul>
         </div>
       </section>
 

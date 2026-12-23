@@ -50,6 +50,7 @@
         flaky=1     two provider checks fail once or twice, then work
         nocity=1    one doctor's record has no city
         none=1      no provider has a free appointment
+        expired=1   the session is over: every request is refused with 403
         demo=form   opens the window with the form filled in
         demo=scan   also runs a scan
         demo=open   also opens the providers of one city
@@ -198,7 +199,9 @@
             });
           });
 
-          const { status, data } = answer(name, request.body ? JSON.parse(request.body) : null);
+          const { status, data } = options.get("expired")
+            ? { status: 403, data: "session over" }
+            : answer(name, request.body ? JSON.parse(request.body) : null);
           return {
             ok: status < 400,
             status,
@@ -212,7 +215,11 @@
 
       navigator.geolocation.getCurrentPosition = (done) =>
         done({ coords: { latitude: 37.98, longitude: 23.72, accuracy: 25 } });
-      window.location.hash = "#/patients/main-menu";
+      // Starts signed in, at the main menu. An address that already names a
+      // page is kept, so that being sent to the sign-in page can be seen.
+      if (!window.location.hash) {
+        window.location.hash = "#/patients/main-menu";
+      }
     </script>
 
     <script src="chrome-stub.js"></script>
@@ -249,7 +256,7 @@
             }
             await wait(200);
             if (demo === "open") {
-              page.querySelectorAll(".row-toggle")[1]?.click();
+              page.querySelector(".city-more")?.click();
             }
             if (demo === "map") {
               page.getElementById("mapViewButton").click();

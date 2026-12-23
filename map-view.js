@@ -1,13 +1,31 @@
-// A small map for the results: OpenStreetMap tiles, pins and controls.
+// A small map for the results: street-map tiles, pins and controls.
 //
 // It is written here instead of taken from a map library, so that the
 // extension carries no third-party code. The picture tiles come from
-// tile.openstreetmap.org, and only while a map is on screen.
+// Geoapify, and only while a map is on screen. OpenStreetMap's own tile
+// server does not serve extension pages, which cannot say where they ask from.
 const fdMapView = (() => {
   const TILE_SIZE = 256;
   const MIN_ZOOM = 5;
   const MAX_ZOOM = 18;
-  const TILE_HOST = "https://tile.openstreetmap.org";
+  const TILE_URL = "https://maps.geoapify.com/v1/tile/osm-carto/{z}/{x}/{y}{sharp}.png?apiKey={key}";
+  // The API key of this project at Geoapify (myprojects.geoapify.com). It
+  // travels in the address of every tile, so it is not a secret. While it is
+  // empty the map asks for no tiles and shows the pins on a plain background.
+  const TILE_KEY = "";
+
+  // The address of one tile, or nothing when there is no key to ask with. A
+  // sharp tile has twice the dots for the same area, for dense screens.
+  function tileUrl(zoom, x, y, key, sharp = false) {
+    if (!key) {
+      return "";
+    }
+    return TILE_URL.replace("{z}", zoom)
+      .replace("{x}", x)
+      .replace("{y}", y)
+      .replace("{sharp}", sharp ? "@2x" : "")
+      .replace("{key}", encodeURIComponent(key));
+  }
 
   // Web Mercator: where a place falls, in pixels, on the whole-world picture
   // of one zoom level.
@@ -90,7 +108,14 @@ const fdMapView = (() => {
   }
 
   function create(container, { onSelect } = {}) {
+    const hasTiles = Boolean(TILE_KEY);
+    const sharp = (globalThis.devicePixelRatio || 1) > 1;
+    // Geoapify's free plan asks for its name on the map, next to OpenStreetMap's.
+    const credit = hasTiles
+      ? `<div class="map__credit">Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></div>`
+      : "";
     container.classList.add("map");
+    container.classList.toggle("map--plain", !hasTiles);
     container.innerHTML = `
       <div class="map__tiles" aria-hidden="true"></div>
       <div class="map__pins"></div>
@@ -98,7 +123,7 @@ const fdMapView = (() => {
         <button type="button" data-zoom="1" aria-label="Μεγέθυνση" title="Μεγέθυνση">+</button>
         <button type="button" data-zoom="-1" aria-label="Σμίκρυνση" title="Σμίκρυνση">−</button>
       </div>
-      <a class="map__credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
+      ${credit}
     `;
 
     const tileLayer = container.querySelector(".map__tiles");
@@ -120,7 +145,7 @@ const fdMapView = (() => {
       }
 
       const wanted = new Set();
-      for (const tile of tilesFor(centre, zoom, width, height)) {
+      for (const tile of hasTiles ? tilesFor(centre, zoom, width, height) : []) {
         wanted.add(tile.key);
 
         let image = tileImages.get(tile.key);
@@ -128,7 +153,7 @@ const fdMapView = (() => {
           image = document.createElement("img");
           image.alt = "";
           image.draggable = false;
-          image.src = `${TILE_HOST}/${zoom}/${tile.x}/${tile.y}.png`;
+          image.src = tileUrl(zoom, tile.x, tile.y, TILE_KEY, sharp);
           tileImages.set(tile.key, image);
           tileLayer.appendChild(image);
         }
@@ -252,5 +277,5 @@ const fdMapView = (() => {
     };
   }
 
-  return { create, project, unproject, viewToFit, tilesFor };
+  return { create, project, unproject, viewToFit, tilesFor, tileUrl, hasTiles: Boolean(TILE_KEY) };
 })();

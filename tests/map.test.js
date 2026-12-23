@@ -65,6 +65,21 @@ test("Athens falls in the tile that OpenStreetMap uses for it", () => {
   assert.equal(Math.floor(place.y / 256), 395);
 });
 
+test("a tile is asked from Geoapify with the key of the project", () => {
+  assert.equal(
+    map.tileUrl(10, 579, 395, "abc123"),
+    "https://maps.geoapify.com/v1/tile/osm-carto/10/579/395.png?apiKey=abc123"
+  );
+  assert.equal(
+    map.tileUrl(10, 579, 395, "abc123", true),
+    "https://maps.geoapify.com/v1/tile/osm-carto/10/579/395@2x.png?apiKey=abc123"
+  );
+});
+
+test("without a key no tile is asked for", () => {
+  assert.equal(map.tileUrl(10, 579, 395, ""), "");
+});
+
 test("no places give no view", () => {
   assert.equal(map.viewToFit([], 600, 380), null);
 });

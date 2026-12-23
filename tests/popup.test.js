@@ -57,6 +57,7 @@ const FUNCTIONS = [
   "distanceKm",
   "formatDistanceKm",
   "resolveZip",
+  "providersWithZone",
   "toCsv"
 ];
 
@@ -213,6 +214,39 @@ test("writes short distances in metres and long ones in kilometres", () => {
   assert.equal(popup.formatDistanceKm(8.64), "8.6 χλμ");
   assert.equal(popup.formatDistanceKm(null), "-");
   assert.equal(popup.formatDistanceKm(undefined), "-");
+});
+
+test("shows all the providers of a city when no time range is chosen", () => {
+  const row = {
+    providers: [
+      { name: "A", groupNames: ["09:00-12:00"] },
+      { name: "B", groupNames: ["15:00-18:00"] }
+    ]
+  };
+
+  const shown = popup.providersWithZone(row, "");
+
+  assert.equal(JSON.stringify(shown.map((entry) => [entry.provider.name, entry.index])), '[["A",0],["B",1]]');
+});
+
+test("shows only the providers with the chosen time range, each with its own place", () => {
+  const row = {
+    providers: [
+      { name: "A", groupNames: ["09:00-12:00"] },
+      { name: "B", groupNames: ["15:00-18:00"] },
+      { name: "C", groupNames: ["09:00-12:00", "15:00-18:00"] }
+    ]
+  };
+
+  const shown = popup.providersWithZone(row, "15:00-18:00");
+
+  // The place is what a button uses to name its provider, so B stays 1 and C stays 2.
+  assert.equal(JSON.stringify(shown.map((entry) => [entry.provider.name, entry.index])), '[["B",1],["C",2]]');
+});
+
+test("a result of an older version has no providers to show", () => {
+  assert.equal(popup.providersWithZone({}, "").length, 0);
+  assert.equal(popup.providersWithZone({ providers: [{ name: "A" }] }, "09:00-12:00").length, 0);
 });
 
 test("places a postal code that a provider has exactly", () => {

@@ -1,21 +1,23 @@
-/* Floating button: the size of the site's home button, above the page. */
+/* Floating button: a little larger than the site's home button, so that the
+   logo can be read, above the page. */
 #fd-city-sweep-dock.fd-city-sweep-dock {
   position: fixed;
   z-index: 2147483000;
   display: grid;
   justify-items: center;
-  gap: 4px;
-  width: 40px;
+  gap: 5px;
+  width: 56px;
 }
 
 /* Time left before the site ends an idle session. */
 .fd-city-sweep-dock .fd-city-sweep-clock {
-  min-width: 40px;
-  padding: 1px 4px;
+  box-sizing: border-box;
+  width: 56px;
+  padding: 2px 4px;
   border-radius: 999px;
   color: #ffffff;
   background: rgba(5, 46, 22, 0.88);
-  font: 600 11px/14px Roboto, Arial, sans-serif;
+  font: 600 13px/16px Roboto, Arial, sans-serif;
   font-variant-numeric: tabular-nums;
   text-align: center;
   cursor: default;
@@ -33,8 +35,8 @@
   box-sizing: content-box;
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -51,8 +53,8 @@
 }
 
 .fd-city-sweep-dock .fd-city-sweep-renew svg {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
@@ -64,9 +66,15 @@
 .fd-city-sweep-dock .fd-city-sweep-clock:hover + .fd-city-sweep-renew,
 .fd-city-sweep-dock .fd-city-sweep-renew:hover,
 .fd-city-sweep-dock .fd-city-sweep-renew:focus-visible,
-.fd-city-sweep-dock .fd-city-sweep-renew.is-busy {
+.fd-city-sweep-dock .fd-city-sweep-renew.is-busy,
+.fd-city-sweep-dock .fd-city-sweep-renew.is-needed {
   opacity: 1;
   pointer-events: auto;
+}
+
+/* The time is up: the button stays in sight, in the colour of the clock. */
+.fd-city-sweep-dock .fd-city-sweep-renew.is-needed {
+  background-color: #c62828;
 }
 
 .fd-city-sweep-dock .fd-city-sweep-renew:hover:not(:disabled) {
@@ -96,8 +104,8 @@
 #fd-city-sweep-action.fd-city-sweep-action {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 56px;
+  height: 56px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -126,8 +134,8 @@
 
 #fd-city-sweep-action.fd-city-sweep-action img {
   display: block;
-  width: 40px;
-  height: 40px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
   pointer-events: none;
 }
