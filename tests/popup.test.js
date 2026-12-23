@@ -60,18 +60,21 @@ const FUNCTIONS = [
   "providersWithZone",
   "toCsv",
   "isSiteTab",
-  "isAppTab"
+  "isAppTab",
+  "isSignInTab",
+  "siteTabToShow"
 ];
 
 const popup = vm.runInNewContext(
   [
     constantSource("SITE_URL"),
     constantSource("SIGN_IN_ROUTES"),
+    constantSource("SIGN_IN_URL"),
     constantSource("ZIP_MIN_PREFIX"),
     constantSource("RANGE_DAYS"),
     "let zipPoints = {};",
     ...FUNCTIONS.map(functionSource),
-    `({ ${FUNCTIONS.join(", ")}, setZipPoints: (points) => { zipPoints = points; } })`
+    `({ ${FUNCTIONS.join(", ")}, SIGN_IN_URL, setZipPoints: (points) => { zipPoints = points; } })`
   ].join("\n\n"),
   {},
   { filename: "popup.js (functions)" }
@@ -331,4 +334,24 @@ test("a scan is offered only on pages of the site after sign-in", () => {
 
   assert.equal(popup.isAppTab(tab("https://example.com/#/patients/main-menu")), false);
   assert.equal(popup.isAppTab(null), false);
+});
+
+test("asking for the site prefers a tab of it that is already open", () => {
+  const site = "https://www.finddoctors.gov.gr/p-appointment/";
+  const menu = { id: 1, url: `${site}#/patients/main-menu` };
+  const signIn = { id: 2, url: `${site}#/patients/patients-login` };
+  const notFound = { id: 3, url: `${site}#/` };
+  const other = { id: 4, url: "https://example.com/" };
+
+  assert.equal(popup.siteTabToShow([other, signIn, menu]).id, 1);
+  assert.equal(popup.siteTabToShow([notFound, signIn]).id, 2);
+
+  // The site's "page not found" is no place to send anyone, so a new tab opens.
+  assert.equal(popup.siteTabToShow([notFound, other]), null);
+  assert.equal(popup.siteTabToShow([]), null);
+});
+
+test("the site is opened at its sign-in page, not at its bare address", () => {
+  const address = popup.SIGN_IN_URL;
+  assert.equal(address, "https://www.finddoctors.gov.gr/p-appointment/#/patients/patients-login");
 });

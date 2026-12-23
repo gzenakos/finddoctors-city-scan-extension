@@ -1,6 +1,8 @@
 const SITE_URL = "https://www.finddoctors.gov.gr/p-appointment/";
 // Pages of the site before the user is inside the appointment application.
 const SIGN_IN_ROUTES = ["/patients-login", "/amka-input", "/patient-data-confirm"];
+// Where the site is opened. Its bare address shows its own "page not found".
+const SIGN_IN_URL = `${SITE_URL}#/patients/patients-login`;
 const CONFIG_KEY = "fdCitySweepConfig";
 const LOOKUPS_KEY = "fdCitySweepLookups";
 const ZIP_KEY = "fdCitySweepZip";
@@ -255,6 +257,46 @@ function isAppTab(tab) {
   }
   const hash = tab.url.split("#")[1] || "";
   return hash.includes("/patients/") && !SIGN_IN_ROUTES.some((route) => hash.includes(route));
+}
+
+// A tab of the site on one of its pages before sign-in.
+function isSignInTab(tab) {
+  return isSiteTab(tab) && SIGN_IN_ROUTES.some((route) => tab.url.includes(route));
+}
+
+// Which of the browser's tabs to bring to the front when the user asks for the
+// site: one that is past sign-in if there is one, so its session is used, or
+// else one that is on a sign-in page. A tab of the site on any other page,
+// such as its "page not found", is of no use as it is.
+function siteTabToShow(tabs) {
+  const siteTabs = (tabs || []).filter(isSiteTab);
+  return siteTabs.find(isAppTab) || siteTabs.find(isSignInTab) || null;
+}
+
+// Takes the user to the site: to a tab of it that is already open, or to its
+// sign-in page. That page opens in the tab the window belongs to when the tab
+// is on the site but on a page of no use, and in a new tab otherwise.
+async function openSite() {
+  let tabs = [];
+  try {
+    tabs = await chrome.tabs.query({ url: `${SITE_URL}*` });
+  } catch {
+    // Without the list of tabs a new one is opened.
+  }
+
+  const tab = siteTabToShow(tabs);
+  if (!tab) {
+    if (isSiteTab(currentTab)) {
+      await chrome.tabs.update(currentTab.id, { url: SIGN_IN_URL });
+    } else {
+      await chrome.tabs.create({ url: SIGN_IN_URL });
+    }
+    return;
+  }
+  await chrome.tabs.update(tab.id, { active: true });
+  if (tab.windowId !== undefined) {
+    await chrome.windows?.update(tab.windowId, { focused: true });
+  }
 }
 
 function isRunning() {
@@ -1259,7 +1301,9 @@ function render() {
 function renderNotice(text) {
   elements.notice.hidden = !text;
   elements.noticeText.textContent = text || "";
-  elements.openSiteButton.hidden = isEmbedded || isSiteTab(currentTab);
+  // No button where the page in front already is the place to be.
+  elements.openSiteButton.hidden =
+    isEmbedded || isAppTab(currentTab) || isSignInTab(currentTab);
 }
 
 // ---------- Talking to the page ----------
@@ -1583,7 +1627,7 @@ elements.zipInput.addEventListener("input", () => {
   renderResults(true);
 });
 elements.groupNameSelect.addEventListener("change", () => renderResults());
-elements.openSiteButton.addEventListener("click", () => chrome.tabs.create({ url: SITE_URL }));
+elements.openSiteButton.addEventListener("click", openSite);
 
 elements.rangeSelect.addEventListener("change", () => {
   applyRangePreset(elements.rangeSelect.value);

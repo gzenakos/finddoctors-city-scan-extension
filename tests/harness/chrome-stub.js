@@ -48,8 +48,11 @@
     },
     tabs: {
       sendMessage: (tabId, message) => deliver(["content"], message),
-      query: async () =>
-        hub.offSite
+      // A search for the site's tabs finds what the test put in hub.siteTabs.
+      query: async (info) =>
+        info?.url
+          ? hub.siteTabs || []
+          : hub.offSite
           ? [{ id: 1, url: "https://example.com/" }]
           : [
               {
@@ -61,7 +64,9 @@
                 }`
               }
             ],
-      create: async (options) => hub.log.push(`tabs.create ${options.url}`)
+      create: async (options) => hub.log.push(`tabs.create ${options.url}`),
+      update: async (tabId, options) =>
+        hub.log.push(`tabs.update ${tabId} ${JSON.stringify(options)}`)
     },
     storage: {
       local: {
