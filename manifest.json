@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Rantevou Radar - FindDoctors",
+  "name": "Rantevou Radar – Ραντεβού ΕΟΠΥΥ (finddoctors)",
   "version": "0.5.0",
   "description": "Δείχνει σε ποιες πόλεις ενός νομού υπάρχουν ελεύθερα ραντεβού, από την ενεργή συνεδρία σου στο finddoctors.gov.gr.",
   "icons": {
@@ -24,7 +24,7 @@
       "16": "icons/icon16.png",
       "32": "icons/icon32.png"
     },
-    "default_title": "Rantevou Radar - FindDoctors",
+    "default_title": "Rantevou Radar – Ραντεβού ΕΟΠΥΥ (finddoctors)",
     "default_popup": "popup.html"
   },
   "content_scripts": [

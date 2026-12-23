@@ -4,7 +4,7 @@ Use this file as the source text for the Chrome Web Store dashboard.
 
 ## Suggested name
 
-`Rantevou Radar - FindDoctors`
+`Rantevou Radar – Ραντεβού ΕΟΠΥΥ (finddoctors)`
 
 ## Short description
 
@@ -26,6 +26,8 @@ Use this file as the source text for the Chrome Web Store dashboard.
 - εξαγωγή των αποτελεσμάτων σε CSV
 
 Η επέκταση δεν ζητά λογαριασμό, δεν στέλνει δεδομένα σε δικό της backend και χρησιμοποιεί μόνο τη live συνεδρία του χρήστη στο finddoctors.gov.gr για να εκτελέσει την αναζήτηση που ο ίδιος ξεκινά. Οι εικόνες του χάρτη έρχονται από το Geoapify, και μόνο όταν ο χρήστης ανοίξει τον χάρτη.
+
+Το «Rantevou Radar» είναι ανεξάρτητο εργαλείο. Δεν είναι επίσημη εφαρμογή του ΕΟΠΥΥ, της ΗΔΙΚΑ ή του Υπουργείου Υγείας και δεν συνδέεται με αυτούς.
 
 ## Single purpose
 
