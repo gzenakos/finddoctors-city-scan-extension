@@ -51,7 +51,16 @@
       query: async () =>
         hub.offSite
           ? [{ id: 1, url: "https://example.com/" }]
-          : [{ id: 1, url: "https://www.finddoctors.gov.gr/p-appointment/#/patients/main-menu" }],
+          : [
+              {
+                id: 1,
+                // The tab is on the page the test site shows, so a sign-in
+                // page looks like one to the window too.
+                url: `https://www.finddoctors.gov.gr/p-appointment/${
+                  window.top.location.hash || "#/patients/main-menu"
+                }`
+              }
+            ],
       create: async (options) => hub.log.push(`tabs.create ${options.url}`)
     },
     storage: {

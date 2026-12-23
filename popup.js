@@ -1,4 +1,6 @@
 const SITE_URL = "https://www.finddoctors.gov.gr/p-appointment/";
+// Pages of the site before the user is inside the appointment application.
+const SIGN_IN_ROUTES = ["/patients-login", "/amka-input", "/patient-data-confirm"];
 const CONFIG_KEY = "fdCitySweepConfig";
 const LOOKUPS_KEY = "fdCitySweepLookups";
 const ZIP_KEY = "fdCitySweepZip";
@@ -242,6 +244,17 @@ function plural(count, one, many) {
 
 function isSiteTab(tab) {
   return Boolean(tab?.id && tab.url?.startsWith(SITE_URL));
+}
+
+// A tab of the site that is past sign-in, inside the appointment application.
+// Its address is all the window can see of that, and a scan needs it: before
+// sign-in the site refuses every search.
+function isAppTab(tab) {
+  if (!isSiteTab(tab)) {
+    return false;
+  }
+  const hash = tab.url.split("#")[1] || "";
+  return hash.includes("/patients/") && !SIGN_IN_ROUTES.some((route) => hash.includes(route));
 }
 
 function isRunning() {
@@ -643,7 +656,7 @@ const OPEN_ICON =
 // providers, no scan is running and the window belongs to a tab of the site.
 function canOpenBooking(row) {
   return (
-    Array.isArray(row.providers) && row.providers.length > 0 && !isRunning() && isSiteTab(currentTab)
+    Array.isArray(row.providers) && row.providers.length > 0 && !isRunning() && isAppTab(currentTab)
   );
 }
 
@@ -1186,7 +1199,7 @@ function renderStatus() {
 
   elements.formFields.disabled = running;
   elements.runButton.disabled =
-    running || !isSiteTab(currentTab) || !lookups.specialities.length;
+    running || !isAppTab(currentTab) || !lookups.specialities.length;
   elements.cancelButton.disabled = status === "cancelling";
   elements.newScanButton.disabled = running;
   elements.clearButton.disabled = running;
@@ -1287,6 +1300,14 @@ async function loadLookups(savedConfig) {
     return;
   }
 
+  if (!isAppTab(currentTab)) {
+    // On the site, but not signed in yet: nothing can be searched from here.
+    renderNotice(
+      "Δεν έχεις συνδεθεί ακόμα στο finddoctors.gov.gr. Συνδέσου πρώτα στη σελίδα, και μετά άνοιξε ξανά το Rantevou Radar για να ξεκινήσεις σάρωση."
+    );
+    return;
+  }
+
   if (isFresh) {
     return;
   }
@@ -1315,7 +1336,7 @@ async function runSweep(event) {
 
   const config = readForm();
   elements.formError.textContent = "";
-  if (!showFieldErrors(validateForm(config)) || !isSiteTab(currentTab)) {
+  if (!showFieldErrors(validateForm(config)) || !isAppTab(currentTab)) {
     return;
   }
 

@@ -58,11 +58,15 @@ const FUNCTIONS = [
   "formatDistanceKm",
   "resolveZip",
   "providersWithZone",
-  "toCsv"
+  "toCsv",
+  "isSiteTab",
+  "isAppTab"
 ];
 
 const popup = vm.runInNewContext(
   [
+    constantSource("SITE_URL"),
+    constantSource("SIGN_IN_ROUTES"),
     constantSource("ZIP_MIN_PREFIX"),
     constantSource("RANGE_DAYS"),
     "let zipPoints = {};",
@@ -309,4 +313,22 @@ test("writes the table as CSV that survives commas and quotes", () => {
   );
   // Missing values are written as empty, and the count as zero.
   assert.equal(lines[2], '"ΠΕΙΡΑΙΑΣ","","","2","","","0"');
+});
+
+test("a scan is offered only on pages of the site after sign-in", () => {
+  const site = "https://www.finddoctors.gov.gr/p-appointment/";
+  const tab = (url) => ({ id: 7, url });
+
+  assert.equal(popup.isAppTab(tab(`${site}#/patients/main-menu`)), true);
+  assert.equal(popup.isAppTab(tab(`${site}#/patients/search-appointment`)), true);
+
+  // Pages before sign-in belong to the site, but nothing can be searched there.
+  for (const route of ["patients-login", "amka-input", "patient-data-confirm"]) {
+    assert.equal(popup.isSiteTab(tab(`${site}#/patients/${route}`)), true, route);
+    assert.equal(popup.isAppTab(tab(`${site}#/patients/${route}`)), false, route);
+  }
+  assert.equal(popup.isAppTab(tab(site)), false);
+
+  assert.equal(popup.isAppTab(tab("https://example.com/#/patients/main-menu")), false);
+  assert.equal(popup.isAppTab(null), false);
 });
