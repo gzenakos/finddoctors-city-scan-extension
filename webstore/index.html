@@ -43,7 +43,7 @@
 <body>
   <main>
     <h1>Privacy Policy - Πού έχει ραντεβού; (FindDoctors)</h1>
-    <p>Last updated: June 18, 2026</p>
+    <p>Last updated: December 23, 2026</p>
 
     <section>
       <h2>What this extension does</h2>
@@ -57,11 +57,20 @@
       <h2>Data this extension handles</h2>
       <p>This extension may handle the following data only to perform the user-requested search:</p>
       <ul>
-        <li>User-selected filters such as speciality, prefecture, provider types, date range, and group name.</li>
+        <li>User-selected filters such as speciality, prefecture, provider types, date range, and time range.</li>
         <li>Search results returned from <code>finddoctors.gov.gr</code>.</li>
         <li>Optional location data, only if the user clicks the location-based sorting button and grants permission.
         </li>
-        <li>Local extension state stored in the browser, such as the last used settings and results.</li>
+        <li>A postal code, only if the user types one to sort results by distance from it.</li>
+        <li>
+          Postal codes and map coordinates of the health providers that <code>finddoctors.gov.gr</code> returned,
+          used to place the postal code the user typed without asking any outside service.
+        </li>
+        <li>
+          Local extension state stored in the browser, such as the last used settings and results, the position of
+          the extension's button on the page, and the time of the last request to the site, which drives the
+          session clock.
+        </li>
       </ul>
     </section>
 
@@ -69,7 +78,13 @@
       <h2>How data is used</h2>
       <ul>
         <li>To run the appointment search requested by the user.</li>
-        <li>To display available cities, providers, group names, and exported CSV results.</li>
+        <li>To display available cities, providers, time ranges, and exported CSV results.</li>
+        <li>
+          To open a result in the site's own booking flow when the user clicks it. The extension fills in the
+          site's search form and stops at the step that lists the times. It never books an appointment.
+        </li>
+        <li>To show how long the site session has left, and to renew it when the user asks.</li>
+        <li>To copy a date to the clipboard when the user clicks it. The extension does not read the clipboard.</li>
         <li>To sort results by proximity when the user explicitly enables location-based sorting.</li>
         <li>To remember the user's last extension settings locally in the browser.</li>
       </ul>
@@ -81,6 +96,10 @@
         This extension does not send data to its own server. Requests are made only to
         <code>finddoctors.gov.gr</code> from the user's own browser session because that site requires the
         user's active authenticated context.
+      </p>
+      <p>
+        The window has an optional donation link to <code>paypal.me</code>. It opens in a new tab only when the
+        user clicks it, and the extension sends no data with it.
       </p>
     </section>
 
@@ -108,7 +127,8 @@
       <h2>Retention</h2>
       <p>
         Settings and results are stored locally in the browser until they are replaced by new extension usage,
-        or removed by the user through browser or extension data clearing.
+        or removed by the user through browser or extension data clearing. The postal code the user typed and the
+        postal codes of providers are kept the same way, and the provider postal codes add up from scan to scan.
       </p>
     </section>
 

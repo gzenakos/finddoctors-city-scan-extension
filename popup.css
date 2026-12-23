@@ -649,6 +649,65 @@ input[aria-invalid="true"] {
   opacity: 1;
 }
 
+/* ---------- Providers of a city ---------- */
+
+.city-cell {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.row-toggle {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  min-height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  color: #475569;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.row-toggle[aria-expanded="true"] {
+  border-color: #0f62fe;
+  color: #0f3ca6;
+  transform: rotate(90deg);
+}
+
+.detail-row td,
+tbody tr.detail-row:hover td {
+  padding: 0 8px 10px 36px;
+  background: #f8fafc;
+}
+
+.providers {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.provider {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.provider-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
 .zone-list {
   display: flex;
   flex-wrap: wrap;

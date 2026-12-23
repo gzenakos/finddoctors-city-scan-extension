@@ -42,8 +42,10 @@ const elements = Object.fromEntries(
     "openSiteButton",
     "searchForm",
     "formFields",
-    "specialitySelect",
-    "prefectureSelect",
+    "specialityInput",
+    "specialityList",
+    "prefectureInput",
+    "prefectureList",
     "foreaSummary",
     "rangeSelect",
     "customRange",
@@ -107,6 +109,8 @@ let renderedGroupsKey = null;
 let shownPercent = { requestId: null, value: 0 };
 let wasRunning = false;
 let activeTab = "search";
+// Cities whose list of providers is open in the results table.
+const expandedCities = new Set();
 let toastTimer = null;
 
 // ---------- Dates ----------
@@ -279,23 +283,45 @@ function formatDistanceKm(value) {
 
 // ---------- Form ----------
 
-function populateSelect(select, items, selectedValue, placeholder) {
-  const selected = selectedValue === undefined || selectedValue === null ? "" : String(selectedValue);
-  select.innerHTML = "";
+// Ignores case, accents and extra spaces, so "παθολόγος" finds "ΠΑΘΟΛΟΓΟΣ".
+function normalizeText(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toUpperCase();
+}
 
-  const placeholderOption = document.createElement("option");
-  placeholderOption.value = "";
-  placeholderOption.textContent = placeholder;
-  select.appendChild(placeholderOption);
-
+// A text field with a list of suggestions: the user types part of a name and
+// the browser narrows the list.
+function fillCombo(input, list, items, selectedId) {
+  list.innerHTML = "";
   for (const item of items) {
     const option = document.createElement("option");
-    option.value = String(item.id);
-    option.textContent = item.name;
-    select.appendChild(option);
+    option.value = item.name;
+    list.appendChild(option);
   }
 
-  select.value = items.some((item) => String(item.id) === selected) ? selected : "";
+  const selected = items.find((item) => item.id === selectedId);
+  input.value = selected ? selected.name : "";
+}
+
+// The item the field means: the one with that exact name, or the only one that
+// contains what was typed.
+function comboItem(input, items) {
+  const typed = normalizeText(input.value);
+  if (!typed) {
+    return null;
+  }
+
+  const exact = items.find((item) => normalizeText(item.name) === typed);
+  if (exact) {
+    return exact;
+  }
+
+  const partial = items.filter((item) => normalizeText(item.name).includes(typed));
+  return partial.length === 1 ? partial[0] : null;
 }
 
 function renderForeaChips() {
@@ -342,8 +368,8 @@ function applyRangePreset(preset) {
 function fillForm(config) {
   const merged = { ...DEFAULT_CONFIG, ...config };
 
-  populateSelect(elements.specialitySelect, lookups.specialities, merged.specialityId, "Επίλεξε ειδικότητα");
-  populateSelect(elements.prefectureSelect, lookups.prefectures, merged.prefectureId, "Επίλεξε νομό");
+  fillCombo(elements.specialityInput, elements.specialityList, lookups.specialities, merged.specialityId);
+  fillCombo(elements.prefectureInput, elements.prefectureList, lookups.prefectures, merged.prefectureId);
   setSelectedForeaIds(merged.foreaIds);
   renderForeaChips();
 
@@ -386,12 +412,14 @@ function readForm() {
   const foreas = lookups.foreis.filter((forea) => selectedForeaIds.has(forea.id));
   const start = parseDateText(elements.startDate.value);
   const end = parseDateText(elements.endDate.value);
+  const speciality = comboItem(elements.specialityInput, lookups.specialities);
+  const prefecture = comboItem(elements.prefectureInput, lookups.prefectures);
 
   return {
-    specialityId: Number(elements.specialitySelect.value) || null,
-    specialityName: elements.specialitySelect.selectedOptions[0]?.textContent || "",
-    prefectureId: Number(elements.prefectureSelect.value) || null,
-    prefectureName: elements.prefectureSelect.selectedOptions[0]?.textContent || "",
+    specialityId: speciality?.id ?? null,
+    specialityName: speciality?.name || "",
+    prefectureId: prefecture?.id ?? null,
+    prefectureName: prefecture?.name || "",
     foreaIds: foreas.map((forea) => forea.id),
     foreas: foreas.map((forea) => ({ id: forea.id, name: forea.name })),
     rangePreset,
@@ -410,10 +438,14 @@ function validateForm(config) {
   const errors = {};
 
   if (!config.specialityId) {
-    errors.speciality = "Επίλεξε ειδικότητα.";
+    errors.speciality = elements.specialityInput.value.trim()
+      ? "Δεν υπάρχει τέτοια ειδικότητα. Διάλεξε μία από τη λίστα."
+      : "Επίλεξε ειδικότητα.";
   }
   if (!config.prefectureId) {
-    errors.prefecture = "Επίλεξε νομό.";
+    errors.prefecture = elements.prefectureInput.value.trim()
+      ? "Δεν υπάρχει τέτοιος νομός. Διάλεξε έναν από τη λίστα."
+      : "Επίλεξε νομό.";
   }
   if (!config.foreaIds.length) {
     errors.forea = "Επίλεξε τουλάχιστον έναν φορέα.";
@@ -448,8 +480,8 @@ function validateForm(config) {
 // Field name -> the control that gets the red outline and its message.
 function fieldParts(name) {
   return {
-    speciality: [elements.specialitySelect, elements.specialityError],
-    prefecture: [elements.prefectureSelect, elements.prefectureError],
+    speciality: [elements.specialityInput, elements.specialityError],
+    prefecture: [elements.prefectureInput, elements.prefectureError],
     forea: [elements.foreaSummary, elements.foreaError],
     startDate: [elements.startDate, elements.startDateError],
     endDate: [elements.endDate, elements.endDateError]
@@ -599,22 +631,75 @@ function zoneCell(row) {
     return "-";
   }
 
-  const canOpen =
-    Array.isArray(row.providers) && row.providers.length && !isRunning() && isSiteTab(currentTab);
-  if (!canOpen) {
+  if (!canOpenBooking(row)) {
     return escapeHtml(zones.join(", "));
   }
+  return zoneButtons(row, zones, null);
+}
+
+function canOpenBooking(row) {
+  return (
+    Array.isArray(row.providers) && row.providers.length > 0 && !isRunning() && isSiteTab(currentTab)
+  );
+}
+
+// With a provider index the buttons open that provider. Without one they open
+// the provider of the city that has the earliest appointment in that range.
+function zoneButtons(row, zones, providerIndex) {
+  const providerAttribute =
+    providerIndex === null ? "" : ` data-provider-index="${providerIndex}"`;
 
   return `<div class="zone-list">${zones
     .map(
       (zone) =>
         `<button type="button" class="zone-chip" data-city-id="${escapeHtml(
           String(row.cityId)
-        )}" data-zone="${escapeHtml(zone)}" title="Άνοιγμα στο «Νέο Ραντεβού» του site">${escapeHtml(
+        )}" data-zone="${escapeHtml(
+          zone
+        )}"${providerAttribute} title="Άνοιγμα στο «Νέο Ραντεβού» του site">${escapeHtml(
           zone
         )}</button>`
     )
     .join("")}</div>`;
+}
+
+// The city name, with an arrow that opens the list of its providers.
+function cityCell(row) {
+  const name = `<strong>${escapeHtml(row.cityName || "")}</strong>`;
+  if (!Array.isArray(row.providers) || !row.providers.length) {
+    return name;
+  }
+
+  const isOpen = expandedCities.has(String(row.cityId));
+  return `<div class="city-cell"><button type="button" class="row-toggle" data-toggle-city="${escapeHtml(
+    String(row.cityId)
+  )}" aria-expanded="${isOpen}" aria-label="Πάροχοι: ${escapeHtml(
+    row.cityName || ""
+  )}" title="Πάροχοι της πόλης">▸</button>${name}</div>`;
+}
+
+function providersRow(row) {
+  if (!expandedCities.has(String(row.cityId)) || !Array.isArray(row.providers)) {
+    return "";
+  }
+
+  const canOpen = canOpenBooking(row);
+  const items = row.providers
+    .map((provider, index) => {
+      const zones = provider.groupNames || [];
+      return `<li class="provider">
+        <div class="provider-main">
+          <strong>${escapeHtml(provider.name || "")}</strong>
+          <span class="hint">${escapeHtml(provider.foreaName || "")} · πρώτο ραντεβού ${escapeHtml(
+            formatDay(provider.firstAvailable, true)
+          )}</span>
+        </div>
+        ${canOpen ? zoneButtons(row, zones, index) : `<span>${escapeHtml(zones.join(", "))}</span>`}
+      </li>`;
+    })
+    .join("");
+
+  return `<tr class="detail-row"><td colspan="6"><ul class="providers">${items}</ul></td></tr>`;
 }
 
 async function openBooking(button) {
@@ -622,10 +707,13 @@ async function openBooking(button) {
     (candidate) => String(candidate.cityId) === button.dataset.cityId
   );
   const zone = button.dataset.zone;
-  // The providers are already sorted by their first available date.
-  const provider = (row?.providers || []).find((candidate) =>
-    (candidate.groupNames || []).includes(zone)
-  );
+  const providers = row?.providers || [];
+  // A button in the provider list names its provider. Otherwise take the first
+  // with this time range: the providers are sorted by first available date.
+  const provider =
+    button.dataset.providerIndex !== undefined
+      ? providers[Number(button.dataset.providerIndex)]
+      : providers.find((candidate) => (candidate.groupNames || []).includes(zone));
   if (!provider) {
     showToast("Δεν βρέθηκε πάροχος για αυτή τη ζώνη ωρών.");
     return;
@@ -708,6 +796,18 @@ async function copyText(text) {
 }
 
 async function handleResultsClick(event) {
+  const toggle = event.target.closest("[data-toggle-city]");
+  if (toggle) {
+    const cityId = toggle.dataset.toggleCity;
+    if (!expandedCities.delete(cityId)) {
+      expandedCities.add(cityId);
+    }
+    renderResults(true);
+    // The table was redrawn, so put the keyboard back on the same arrow.
+    elements.resultsBody.querySelector(`[data-toggle-city="${CSS.escape(cityId)}"]`)?.focus();
+    return;
+  }
+
   const zoneButton = event.target.closest("[data-zone]");
   if (zoneButton) {
     openBooking(zoneButton);
@@ -733,7 +833,8 @@ function renderResults(force = false) {
     results.reduce((total, row) => total + (row.providerMatches || 0), 0),
     elements.groupNameSelect.value,
     elements.sortSelect.value,
-    distanceFrom ? `${distanceFrom.latitude},${distanceFrom.longitude}` : ""
+    distanceFrom ? `${distanceFrom.latitude},${distanceFrom.longitude}` : "",
+    Array.from(expandedCities).join(",")
   ].join("|");
 
   if (!force && key === renderedResultsKey) {
@@ -760,13 +861,13 @@ function renderResults(force = false) {
     .map(
       (row) => `
         <tr>
-          <td><strong>${escapeHtml(row.cityName || "")}</strong></td>
+          <td>${cityCell(row)}</td>
           <td>${dateCell(row.firstAvailable)}</td>
           <td class="col-distance">${escapeHtml(formatDistanceKm(row.distanceKm))}</td>
           <td>${zoneCell(row)}</td>
           <td>${escapeHtml((row.foreas || []).map((forea) => forea.foreaName).join(", ") || "-")}</td>
           <td class="col-number">${escapeHtml(String(row.providerMatches ?? 0))}</td>
-        </tr>`
+        </tr>${providersRow(row)}`
     )
     .join("");
 }
@@ -1293,8 +1394,21 @@ for (const name of ["startDate", "endDate"]) {
   });
 }
 
-elements.specialitySelect.addEventListener("change", () => clearFieldError("speciality"));
-elements.prefectureSelect.addEventListener("change", () => clearFieldError("prefecture"));
+for (const [name, input, items] of [
+  ["speciality", elements.specialityInput, () => lookups.specialities],
+  ["prefecture", elements.prefectureInput, () => lookups.prefectures]
+]) {
+  input.addEventListener("input", () => clearFieldError(name));
+  // Typing over the current value is the common case, so select it on entry.
+  input.addEventListener("focus", () => input.select());
+  // On leaving the field, what was typed becomes the full name from the list.
+  input.addEventListener("change", () => {
+    const item = comboItem(input, items());
+    if (item) {
+      input.value = item.name;
+    }
+  });
+}
 
 elements.foreaSummary.addEventListener("click", (event) => {
   const foreaId = Number(event.target.closest("[data-forea-id]")?.dataset.foreaId);

@@ -62,12 +62,30 @@
           <div class="grid">
             <label>
               <span>Ειδικότητα <span class="required" aria-hidden="true">*</span></span>
-              <select id="specialitySelect" aria-describedby="specialityError" required></select>
+              <input
+                id="specialityInput"
+                type="text"
+                list="specialityList"
+                autocomplete="off"
+                placeholder="Γράψε ή διάλεξε ειδικότητα"
+                aria-describedby="specialityError"
+                required
+              >
+              <datalist id="specialityList"></datalist>
               <small id="specialityError" class="field-error" role="alert"></small>
             </label>
             <label>
               <span>Νομός <span class="required" aria-hidden="true">*</span></span>
-              <select id="prefectureSelect" aria-describedby="prefectureError" required></select>
+              <input
+                id="prefectureInput"
+                type="text"
+                list="prefectureList"
+                autocomplete="off"
+                placeholder="Γράψε ή διάλεξε νομό"
+                aria-describedby="prefectureError"
+                required
+              >
+              <datalist id="prefectureList"></datalist>
               <small id="prefectureError" class="field-error" role="alert"></small>
             </label>
           </div>
@@ -232,7 +250,8 @@
         <div id="locationStatus" class="hint"></div>
         <div class="hint">
           Πάτησε μια ζώνη ωρών για να ανοίξει στο «Νέο Ραντεβού» του site, στον πάροχο με το νωρίτερο
-          ραντεβού. Το ραντεβού το κλείνεις εσύ εκεί, με το «Δέσμευση».
+          ραντεβού. Με το βέλος δίπλα στην πόλη βλέπεις όλους τους παρόχους της και διαλέγεις εσύ. Το
+          ραντεβού το κλείνεις εκεί, με το «Δέσμευση».
         </div>
 
         <div class="table-wrap">

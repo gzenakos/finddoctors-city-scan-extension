@@ -1071,6 +1071,9 @@
               credentials: "include",
               headers: { authorization: "no-auth", accept: "application/json" }
             });
+            // Reading the answer to the end lets the browser record the request
+            // as finished, which is what restarts the session clock.
+            await response.text();
             respond(requestId, true, { renewed: response.ok, status: response.status });
             return;
           }

@@ -16,11 +16,13 @@ Use this file as the source text for the Chrome Web Store dashboard.
 
 Η επέκταση λειτουργεί πάνω στην ήδη ανοιχτή και συνδεδεμένη συνεδρία του χρήστη και προσφέρει:
 
-- επιλογή Ειδικότητας
-- επιλογή Νομού
+- επιλογή Ειδικότητας και Νομού, με αναζήτηση μέσα στη λίστα
 - ενεργοποίηση ή απενεργοποίηση Φορέων Ραντεβού
-- εύρεση διαθέσιμων πόλεων και ζωνών ωρών
-- ταξινόμηση πόλεων με βάση την απόσταση από την τρέχουσα τοποθεσία του χρήστη, μόνο αν το ζητήσει ο ίδιος
+- εύρεση διαθέσιμων πόλεων, με την πρώτη διαθέσιμη ημερομηνία και τις ζώνες ωρών καθεμιάς
+- λίστα των παρόχων κάθε πόλης
+- άνοιγμα ενός αποτελέσματος στο «Νέο Ραντεβού» του site, ως το βήμα όπου φαίνονται οι ώρες· το ραντεβού το κλείνει πάντα ο χρήστης
+- ταξινόμηση κατά ημερομηνία, κατά απόσταση από την τοποθεσία του χρήστη (μόνο αν το ζητήσει) ή κατά απόσταση από ταχυδρομικό κώδικα
+- ρολόι που δείχνει πόσος χρόνος απομένει στη συνεδρία, με κουμπί ανανέωσης
 - εξαγωγή των αποτελεσμάτων σε CSV
 
 Η επέκταση δεν ζητά λογαριασμό, δεν στέλνει δεδομένα σε δικό της backend και χρησιμοποιεί μόνο τη live συνεδρία του χρήστη στο finddoctors.gov.gr για να εκτελέσει την αναζήτηση που ο ίδιος ξεκινά.
@@ -34,13 +36,13 @@ Use this file as the source text for the Chrome Web Store dashboard.
 - `storage`: αποθήκευση τελευταίων επιλογών και τελευταίων αποτελεσμάτων τοπικά στον browser
 - `tabs`: εντοπισμός της ενεργής καρτέλας του finddoctors.gov.gr και αποστολή μηνυμάτων μόνο σε αυτή
 - `https://www.finddoctors.gov.gr/*`: εκτέλεση της επέκτασης μόνο πάνω στο συγκεκριμένο site
-- `geolocation` in practice: δεν υπάρχει manifest permission, αλλά ο browser μπορεί να ζητήσει τοποθεσία μόνο όταν ο χρήστης πατήσει `Ταξινόμηση κοντά μου`
+- `geolocation` in practice: δεν υπάρχει manifest permission, αλλά ο browser μπορεί να ζητήσει τοποθεσία μόνο όταν ο χρήστης διαλέξει ταξινόμηση `Απόσταση από εμένα`
 
 ## Privacy tab notes
 
 Declare these accurately in the dashboard:
 
-- User data handled: optional precise or approximate location, website content limited to the active FindDoctors page session, user-selected filters, locally stored results
+- User data handled: optional precise or approximate location, an optional postal code typed by the user, website content limited to the active FindDoctors page session, user-selected filters, locally stored results
 - Data purpose: core functionality only
 - Data sale: no
 - Data transfer to unrelated third parties: no
@@ -53,14 +55,14 @@ Declare these accurately in the dashboard:
    `https://www.finddoctors.gov.gr/p-appointment/#/patients/search-appointment`
 
 2. Συνδεθείτε κανονικά στο site.
-3. Πατήστε το εικονίδιο της επέκτασης.
-4. Επιλέξτε `Ειδικότητα`.
-5. Επιλέξτε `Νομός`.
-6. Προαιρετικά ανοίξτε `Προχωρημένες ρυθμίσεις` και δοκιμάστε ένα από τα presets ημερομηνιών.
-7. Πατήστε `Έναρξη σάρωσης`.
-8. Περιμένετε να ολοκληρωθεί η αναζήτηση.
-9. Ελέγξτε ότι εμφανίζονται `Πόλεις`, `Ζώνη ωρών`, `Φορείς`, `Απόσταση`.
-10. Πατήστε `Ταξινόμηση κοντά μου` και εγκρίνετε την πρόσβαση τοποθεσίας.
+3. Πατήστε το στρογγυλό κίτρινο κουμπί κάτω από το κουμπί αρχικής σελίδας του site, ή το εικονίδιο της επέκτασης.
+4. Στην καρτέλα `Αναζήτηση` γράψτε ή διαλέξτε `Ειδικότητα` και `Νομός`.
+5. Προαιρετικά αλλάξτε το `Διάστημα`.
+6. Πατήστε `Έναρξη σάρωσης` και περιμένετε να ολοκληρωθεί.
+7. Στην καρτέλα `Αποτελέσματα` ελέγξτε ότι εμφανίζονται `Πόλη`, `Πρώτη διαθέσιμη`, `Ζώνη ωρών`, `Φορείς`, `Πάροχοι`.
+8. Πατήστε το βέλος δίπλα σε μια πόλη για να δείτε τους παρόχους της.
+9. Πατήστε μια ζώνη ωρών. Το site πρέπει να ανοίξει στο βήμα `Επιλογή` για εκείνον τον πάροχο, χωρίς να κλειστεί ραντεβού.
+10. Στην `Ταξινόμηση` διαλέξτε `Απόσταση από εμένα` και εγκρίνετε την πρόσβαση τοποθεσίας, ή `Απόσταση από ΤΚ` και γράψτε έναν ταχυδρομικό κώδικα.
 11. Προαιρετικά πατήστε `Εξαγωγή CSV`.
 
 ## Assets prepared locally
@@ -68,7 +70,7 @@ Declare these accurately in the dashboard:
 - Extension ZIP: `dist/finddoctors-city-scan-extension-<version>.zip`
 - Extension icons: `icons/`
 - Small promo image: `webstore-assets/small-promo-440x280.png`
-- Screenshot: `webstore-assets/screenshot-1280x800.png`
+- Screenshots, taken from the real window with sample data: `webstore-assets/screenshot-1280x800.png` (results) and `webstore-assets/screenshot-search-1280x800.png` (search form)
 
 ## Before submitting
 

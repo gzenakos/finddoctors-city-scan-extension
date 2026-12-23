@@ -3,11 +3,12 @@
 ## Files to use
 
 - Extension ZIP:
-  `../dist/finddoctors-city-scan-extension-0.2.0.zip`
+  `../dist/finddoctors-city-scan-extension-<version>.zip`, made by `scripts/package-webstore.ps1` for the
+  version in `manifest.json`
 - Promo image:
   `../webstore-assets/small-promo-440x280.png`
-- Screenshot:
-  `../webstore-assets/screenshot-1280x800.png`
+- Screenshots:
+  `../webstore-assets/screenshot-1280x800.png` and `../webstore-assets/screenshot-search-1280x800.png`
 - Store listing text:
   `./STORE-LISTING.md`
 - Privacy policy HTML:
@@ -27,7 +28,7 @@ This extension helps users find available appointment cities and time ranges on 
 
 ### storage justification
 
-The extension uses chrome.storage only to save the user's last selected filters and the latest local search state/results inside the browser, so the popup can restore the previous configuration and export results without requiring the user to re-enter settings each time.
+The extension uses chrome.storage only to save, inside the browser, the user's last selected filters, the latest search state and results, a postal code the user typed for distance sorting, the postal codes and coordinates of providers returned by the site, the position of its on-page button and the time of the last request to the site. This lets the window restore the previous configuration, export results and show the session clock without asking the user to re-enter anything.
 
 ### tabs justification
 

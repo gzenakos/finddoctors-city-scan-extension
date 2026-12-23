@@ -15,8 +15,11 @@ const BUTTON_SIZE = 40;
 const DOCK_HEIGHT = 60;
 const ACTIVITY_KEY = "fdCitySweepLastActivity";
 const API_PATH = "/p-appointment/api/";
-// How long the site keeps a session that sends nothing to its server.
-const SESSION_IDLE_MINUTES = 30;
+// How long the site keeps a session that sends nothing to its server. Measured
+// on 23/12/2026: a session was alive after 6.3 idle minutes and gone after
+// 10.8. The clock counts from the longest time seen to be safe, so it never
+// promises more than the site gives.
+const SESSION_IDLE_MINUTES = 6;
 const DRAG_THRESHOLD = 5;
 // Pages before the user is inside the appointment application.
 const SIGN_IN_ROUTES = ["/patients-login", "/amka-input", "/patient-data-confirm"];
@@ -193,7 +196,7 @@ function renderClock() {
   clock.textContent = leftSeconds
     ? `${minutes}:${String(seconds).padStart(2, "0")}`
     : "Έληξε";
-  clock.classList.toggle("is-low", leftSeconds > 0 && leftSeconds <= 300);
+  clock.classList.toggle("is-low", leftSeconds > 60 && leftSeconds <= 120);
   clock.classList.toggle("is-over", leftSeconds <= 60);
 }
 
@@ -222,7 +225,7 @@ function createFloatingButton() {
   const clock = document.createElement("span");
   clock.className = "fd-city-sweep-clock";
   clock.title =
-    "Χρόνος ως τη λήξη της συνεδρίας αν δεν κάνεις καμία ενέργεια. Ανανεώνεται όταν το site επικοινωνεί με τον server, π.χ. σε αναζήτηση ή αλλαγή σελίδας, όχι με κίνηση του ποντικιού.";
+    "Ελάχιστος χρόνος ως τη λήξη της συνεδρίας αν δεν κάνεις καμία ενέργεια. Το site μπορεί να δώσει λίγα λεπτά ακόμα. Ανανεώνεται όταν το site επικοινωνεί με τον server, π.χ. σε αναζήτηση ή αλλαγή σελίδας, όχι με κίνηση του ποντικιού.";
 
   const button = document.createElement("button");
   button.id = ACTION_ID;

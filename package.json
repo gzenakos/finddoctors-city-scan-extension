@@ -1,0 +1,8 @@
+{
+  "name": "finddoctors-city-scan-extension",
+  "private": true,
+  "description": "Chrome extension that shows which cities have free appointments on finddoctors.gov.gr",
+  "scripts": {
+    "test": "node --test tests/"
+  }
+}
