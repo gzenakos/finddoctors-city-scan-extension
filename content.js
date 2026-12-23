@@ -16,7 +16,7 @@ const DOCK_HEIGHT = BUTTON_SIZE + 25;
 const ACTIVITY_KEY = "fdCitySweepLastActivity";
 const API_PATH = "/p-appointment/api/";
 // How long the site keeps a session that sends nothing to its server. Measured
-// on 23/12/2026: a session was alive after 6.5 idle minutes and gone after
+// on 23/12/2026: a session was alive after 6.7 idle minutes and gone after
 // 7.0. The clock counts from the longest time seen to be safe, so it never
 // promises more than the site gives.
 const SESSION_IDLE_MINUTES = 6;

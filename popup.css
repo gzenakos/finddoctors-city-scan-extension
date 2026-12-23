@@ -827,16 +827,34 @@ body.fd-embedded .map {
   width: min(340px, calc(100vw - 96px));
   max-height: 270px;
   overflow: auto;
-  padding: 8px;
-  border-radius: 10px;
+  padding: 4px 14px;
+  border-radius: 12px;
   background: #ffffff;
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.35);
   transform: translateX(-50%);
   user-select: text;
 }
 
+/* Inside the window the providers are a plain list, with a thin line between
+   them, instead of a box in a box. */
+.map__popup-box .providers {
+  gap: 0;
+}
+
 .map__popup-box .provider {
-  padding-right: 30px;
+  padding: 10px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.map__popup-box .provider + .provider {
+  border-top: 1px solid #e2e8f0;
+}
+
+/* The first name leaves room for the close button. */
+.map__popup-box .provider:first-child .provider-main {
+  padding-right: 26px;
 }
 
 .map__popup-close {
@@ -844,14 +862,22 @@ body.fd-embedded .map {
   top: 0;
   float: right;
   z-index: 1;
-  width: 24px;
-  min-height: 24px;
-  height: 24px;
-  margin: 0 0 -24px 0;
+  width: 26px;
+  min-height: 26px;
+  height: 26px;
+  margin: 6px -8px -32px 0;
   padding: 0;
+  border: 0;
   border-radius: 50%;
-  font-size: 16px;
+  background: #ffffff;
+  color: #64748b;
+  font-size: 18px;
   line-height: 1;
+}
+
+.map__popup-close:hover {
+  background: #f1f5f9;
+  color: #0f172a;
 }
 
 /* ---------- Cities and their providers ---------- */

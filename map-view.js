@@ -200,12 +200,34 @@ const fdMapView = (() => {
       popupBox.style.maxHeight = `${Math.max(180, size().height - 110)}px`;
     }
 
-    // Moves the map so that a pin sits low in the middle, with room above it
-    // for its window.
-    function makeRoomFor(pin) {
-      const { height } = size();
-      const place = project(pin.latitude, pin.longitude, zoom);
-      centre = unproject(place.x, place.y - (height / 2 - 44), zoom);
+    // Keeps the map where the person left it. It moves only when the window of
+    // the picked pin would be cut off, and then only as far as needed.
+    function makeRoomForPopup() {
+      if (popup.hidden) {
+        return;
+      }
+      const edge = 10;
+      const map = container.getBoundingClientRect();
+      const box = popupBox.getBoundingClientRect();
+      // The window ends 26 px above its pin, and the pin reaches 18 px below.
+      const pinBottom = box.bottom + 26 + 18;
+      let dx = 0;
+      let dy = 0;
+      if (box.left < map.left + edge) {
+        dx = box.left - (map.left + edge);
+      } else if (box.right > map.right - edge) {
+        dx = box.right - (map.right - edge);
+      }
+      if (box.top < map.top + edge) {
+        dy = box.top - (map.top + edge);
+      } else if (pinBottom > map.bottom - edge) {
+        dy = pinBottom - (map.bottom - edge);
+      }
+      if (dx || dy) {
+        const middle = project(centre.latitude, centre.longitude, zoom);
+        centre = unproject(middle.x + dx, middle.y + dy, zoom);
+        draw();
+      }
     }
 
     function setZoom(next) {
@@ -232,9 +254,9 @@ const fdMapView = (() => {
           element.addEventListener("click", () => {
             selectedId = pin.id;
             onSelect?.(pin.id);
-            makeRoomFor(pin);
             showPopup();
             draw();
+            makeRoomForPopup();
           });
         }
         pinLayer.appendChild(element);
@@ -317,12 +339,9 @@ const fdMapView = (() => {
           const first = !lastSize;
           lastSize = now;
           if (!first) {
-            const picked = pins.find((pin) => pin.id === selectedId);
-            if (picked) {
-              makeRoomFor(picked);
-            }
             showPopup();
             draw();
+            makeRoomForPopup();
           }
         }
       }).observe(container);
@@ -336,6 +355,7 @@ const fdMapView = (() => {
         selectedId = pins.some((pin) => pin.id === id) ? id : null;
         showPopup();
         draw();
+        makeRoomForPopup();
       }
     };
   }
