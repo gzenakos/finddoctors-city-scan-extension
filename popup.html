@@ -21,7 +21,43 @@
         <button id="openSiteButton" type="button">Άνοιγμα finddoctors.gov.gr</button>
       </div>
 
-      <form id="searchForm" class="panel" novalidate>
+      <div class="tabs" role="tablist" aria-label="Ενότητες της οθόνης">
+        <button
+          id="tabSearch"
+          class="tab is-active"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="searchForm"
+          data-tab="search"
+        >
+          Αναζήτηση
+        </button>
+        <button
+          id="tabResults"
+          class="tab"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panelResults"
+          data-tab="results"
+          tabindex="-1"
+        >
+          Αποτελέσματα <span id="tabCount" class="tab-count" hidden></span>
+        </button>
+      </div>
+
+      <div id="messageText" class="banner" role="status" hidden></div>
+      <div id="warningText" class="banner banner--warning" role="alert" hidden></div>
+
+      <form
+        id="searchForm"
+        class="panel"
+        role="tabpanel"
+        aria-labelledby="tabSearch"
+        data-panel="search"
+        novalidate
+      >
         <fieldset id="formFields">
           <div class="grid">
             <label>
@@ -146,10 +182,14 @@
         </div>
       </form>
 
-      <div id="messageText" class="banner" role="status" hidden></div>
-      <div id="warningText" class="banner banner--warning" role="alert" hidden></div>
-
-      <section class="panel">
+      <section
+        id="panelResults"
+        class="panel"
+        role="tabpanel"
+        aria-labelledby="tabResults"
+        data-panel="results"
+        hidden
+      >
         <div class="results-head">
           <h2>Πόλεις με ραντεβού <span id="resultsCount" class="results-count"></span></h2>
           <button id="exportButton" type="button">Εξαγωγή CSV</button>

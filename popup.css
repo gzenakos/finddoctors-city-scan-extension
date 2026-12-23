@@ -56,6 +56,56 @@ h2 {
   color: #475569;
 }
 
+/* ---------- Tabs ---------- */
+
+.tabs {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #dbe2ea;
+  border-radius: 10px;
+  background: #e8edf3;
+}
+
+.tab {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  border-color: transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #475569;
+  font-weight: 600;
+}
+
+.tab:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.tab.is-active,
+.tab.is-active:hover {
+  background: #ffffff;
+  color: #0f3ca6;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+.tab-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #0f62fe;
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
 .pill {
   flex: none;
   padding: 3px 10px;

@@ -66,6 +66,9 @@ const elements = Object.fromEntries(
     "messageText",
     "warningText",
     "resultsCount",
+    "tabSearch",
+    "tabResults",
+    "tabCount",
     "exportButton",
     "groupNameSelect",
     "sortSelect",
@@ -93,6 +96,7 @@ let renderedResultsKey = "";
 let renderedGroupsKey = null;
 let shownPercent = { requestId: null, value: 0 };
 let wasRunning = false;
+let activeTab = "search";
 let toastTimer = null;
 
 // ---------- Dates ----------
@@ -698,6 +702,8 @@ function renderResults(force = false) {
 
   const rows = visibleRows();
   elements.resultsCount.textContent = results.length ? `(${rows.length})` : "";
+  elements.tabCount.textContent = String(results.length);
+  elements.tabCount.hidden = !results.length;
   // A list exported in the middle of a scan would look complete without being so.
   elements.exportButton.disabled = !rows.length || isRunning();
   elements.resultsTable.classList.toggle("has-distance", Boolean(distanceFrom));
@@ -722,6 +728,24 @@ function renderResults(force = false) {
         </tr>`
     )
     .join("");
+}
+
+// ---------- Tabs ----------
+
+function selectTab(name, moveFocus = false) {
+  activeTab = name;
+  for (const tab of [elements.tabSearch, elements.tabResults]) {
+    const isActive = tab.dataset.tab === name;
+    tab.classList.toggle("is-active", isActive);
+    tab.setAttribute("aria-selected", String(isActive));
+    tab.tabIndex = isActive ? 0 : -1;
+    if (isActive && moveFocus) {
+      tab.focus();
+    }
+  }
+  for (const panel of document.querySelectorAll("[data-panel]")) {
+    panel.hidden = panel.dataset.panel !== name;
+  }
 }
 
 // ---------- Status ----------
@@ -848,7 +872,7 @@ function renderStatus() {
   const running = isRunning();
   const cancelHadFocus = document.activeElement === elements.cancelButton;
 
-  elements.statusPill.textContent = STATUS_LABELS[status] || STATUS_LABELS.idle;
+  const label = STATUS_LABELS[status] || STATUS_LABELS.idle;
   elements.statusPill.className = `pill pill--${STATUS_LABELS[status] ? status : "idle"}`;
 
   elements.formFields.disabled = running;
@@ -861,10 +885,22 @@ function renderStatus() {
 
   // Cancel is the only action during a scan, so the keyboard starts there and
   // goes back to the start button when the scan ends.
+  // The percentage is also on the pill, so it shows on the results tab too.
+  elements.statusPill.textContent =
+    status === "running" && shownPercent.value ? `${label} ${shownPercent.value}%` : label;
+
   if (running && !wasRunning) {
+    // The progress card is on the search tab.
+    selectTab("search");
     elements.cancelButton.focus();
-  } else if (!running && wasRunning && cancelHadFocus && !elements.runButton.disabled) {
-    elements.runButton.focus();
+  } else if (!running && wasRunning) {
+    // A scan that found something ends on its results.
+    const hasResults = (currentState.results || []).length > 0;
+    if (hasResults && status !== "error") {
+      selectTab("results", cancelHadFocus);
+    } else if (cancelHadFocus && !elements.runButton.disabled) {
+      elements.runButton.focus();
+    }
   }
   wasRunning = running;
 
@@ -1151,6 +1187,16 @@ chrome.runtime.onMessage.addListener((message) => {
   }
 });
 
+for (const tab of [elements.tabSearch, elements.tabResults]) {
+  tab.addEventListener("click", () => selectTab(tab.dataset.tab));
+  tab.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      selectTab(activeTab === "search" ? "results" : "search", true);
+    }
+  });
+}
+
 elements.searchForm.addEventListener("submit", runSweep);
 elements.cancelButton.addEventListener("click", cancelSweep);
 elements.exportButton.addEventListener("click", exportCsv);
@@ -1231,6 +1277,10 @@ async function bootstrap() {
   currentTab = tabs[0] || null;
 
   fillForm(stored[CONFIG_KEY]);
+  // Results from an earlier scan are what the user comes back for.
+  if (!isRunning() && (currentState.results || []).length) {
+    selectTab("results");
+  }
   render();
 
   await loadLookups(stored[CONFIG_KEY]);
