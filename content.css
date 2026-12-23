@@ -22,44 +22,65 @@
   user-select: none;
 }
 
-/* The renew button hangs under the clock and shows only while the pointer is
-   on the clock or on the button itself, or when it has keyboard focus. The
-   transparent top border bridges the gap, so moving down to it keeps it open. */
+/* The renew button is a small round icon under the clock. It shows only while
+   the pointer is on the clock or on the button, or when it has keyboard focus.
+   The transparent top border bridges the gap, so moving down to it keeps it
+   open. */
 .fd-city-sweep-dock .fd-city-sweep-renew {
   position: absolute;
   top: 100%;
   left: 50%;
+  box-sizing: content-box;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
   margin: 0;
-  padding: 2px 10px;
+  padding: 0;
   border: 0;
   border-top: 4px solid transparent;
-  border-radius: 999px;
+  border-radius: 50%;
   color: #ffffff;
-  background: #003476;
+  background: rgba(0, 52, 118, 0.78);
   background-clip: padding-box;
-  font: 600 11px/16px Roboto, Arial, sans-serif;
-  white-space: nowrap;
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
   transform: translateX(-50%);
-  transition: opacity 120ms ease;
+  transition: opacity 120ms ease, background-color 120ms ease;
+}
+
+.fd-city-sweep-dock .fd-city-sweep-renew svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
 }
 
 .fd-city-sweep-dock .fd-city-sweep-clock:hover + .fd-city-sweep-renew,
 .fd-city-sweep-dock .fd-city-sweep-renew:hover,
-.fd-city-sweep-dock .fd-city-sweep-renew:focus-visible {
+.fd-city-sweep-dock .fd-city-sweep-renew:focus-visible,
+.fd-city-sweep-dock .fd-city-sweep-renew.is-busy {
   opacity: 1;
   pointer-events: auto;
 }
 
 .fd-city-sweep-dock .fd-city-sweep-renew:hover:not(:disabled) {
-  background: #0a4a9f;
+  color: #172033;
+  background-color: #ffbf2f;
 }
 
 .fd-city-sweep-dock .fd-city-sweep-renew:focus-visible {
   outline: 2px solid #ffbf2f;
   outline-offset: 1px;
+}
+
+.fd-city-sweep-dock .fd-city-sweep-renew.is-busy svg {
+  animation: fd-city-sweep-spin 0.8s linear infinite;
 }
 
 .fd-city-sweep-dock .fd-city-sweep-clock.is-low {
@@ -172,7 +193,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #fd-city-sweep-status.fd-city-sweep-status.is-busy::before {
+  #fd-city-sweep-status.fd-city-sweep-status.is-busy::before,
+  .fd-city-sweep-dock .fd-city-sweep-renew.is-busy svg {
     animation: none;
   }
 }

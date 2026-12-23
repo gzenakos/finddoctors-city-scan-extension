@@ -134,7 +134,11 @@ function placeButton(dock, position) {
 // The site has no inactivity timer of its own: the session lives on its server
 // and is renewed only when the page talks to the server. Moving the mouse does
 // nothing. So the clock counts down from the last request to the site's API.
-let lastActivityAt = Date.now();
+// Zero until the first successful request is seen: a page that has only just
+// loaded says nothing about whether the session is alive.
+let lastActivityAt = 0;
+// The last request the server refused, when it came after every success.
+let refusedAt = 0;
 let lastActivitySavedAt = 0;
 let clockTimer = null;
 
@@ -154,10 +158,15 @@ function noteActivity(time) {
 function watchActivity() {
   const observer = new PerformanceObserver((list) => {
     for (const entry of list.getEntries()) {
-      // A request the server refused did not renew anything.
-      const refused = entry.responseStatus === 401 || entry.responseStatus === 403;
-      if (entry.name.includes(API_PATH) && !refused) {
-        noteActivity(Math.round(performance.timeOrigin + entry.responseEnd));
+      if (!entry.name.includes(API_PATH)) {
+        continue;
+      }
+      const time = Math.round(performance.timeOrigin + entry.responseEnd);
+      // A request the server refused renewed nothing: the session is over.
+      if (entry.responseStatus === 401 || entry.responseStatus === 403) {
+        refusedAt = Math.max(refusedAt, time);
+      } else {
+        noteActivity(time);
       }
     }
   });
@@ -189,17 +198,22 @@ function renderClock() {
   }
 
   const leftMs = SESSION_IDLE_MINUTES * 60000 - (Date.now() - lastActivityAt);
-  const leftSeconds = Math.max(0, Math.ceil(leftMs / 1000));
+  const expired = refusedAt > lastActivityAt || (lastActivityAt > 0 && leftMs <= 0);
+  const leftSeconds = expired || !lastActivityAt ? 0 : Math.ceil(leftMs / 1000);
   const minutes = Math.floor(leftSeconds / 60);
   const seconds = leftSeconds % 60;
 
-  clock.textContent = leftSeconds
-    ? `${minutes}:${String(seconds).padStart(2, "0")}`
-    : "Έληξε";
+  if (expired) {
+    clock.textContent = "Έληξε";
+  } else if (!lastActivityAt) {
+    // Nothing seen yet, so there is no time to show.
+    clock.textContent = "–:––";
+  } else {
+    clock.textContent = `${minutes}:${String(seconds).padStart(2, "0")}`;
+  }
   clock.classList.toggle("is-low", leftSeconds > 60 && leftSeconds <= 120);
-  clock.classList.toggle("is-over", leftSeconds <= 60);
+  clock.classList.toggle("is-over", expired || (leftSeconds > 0 && leftSeconds <= 60));
 }
-
 
 // Until the user moves it, the button sits right under the site's home button.
 function defaultButtonPosition() {
@@ -327,8 +341,14 @@ function createFloatingButton() {
   const renew = document.createElement("button");
   renew.type = "button";
   renew.className = "fd-city-sweep-renew";
-  renew.textContent = "Ανανέωση";
+  renew.setAttribute("aria-label", "Ανανέωση της συνεδρίας");
   renew.title = "Ανανέωση της συνεδρίας: στέλνει μία κλήση στο site, ώστε ο χρόνος να ξεκινήσει από την αρχή.";
+  renew.innerHTML = `
+    <svg viewBox="0 0 16 16" focusable="false" aria-hidden="true">
+      <path d="M13 8a5 5 0 1 1-1.6-3.7" />
+      <path d="M13 2.5v3h-3" />
+    </svg>
+  `;
   renew.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
@@ -341,7 +361,7 @@ function createFloatingButton() {
 
 async function renewSession(renew) {
   renew.disabled = true;
-  renew.textContent = "...";
+  renew.classList.add("is-busy");
 
   let result = null;
   try {
@@ -351,7 +371,7 @@ async function renewSession(renew) {
   }
 
   renew.disabled = false;
-  renew.textContent = "Ανανέωση";
+  renew.classList.remove("is-busy");
 
   if (result?.renewed) {
     noteActivity(Date.now());
