@@ -1,7 +1,8 @@
 // Takes the user from a scan result to the matching place in the site's own
 // «Νέο Ραντεβού» wizard: it fills the search form, runs the search, opens the
 // provider and picks the time range. It stops at the step where the site lists
-// the exact times. It never presses «Δέσμευση»: booking stays with the user.
+// the exact times. It never presses «Δέσμευση»: booking stays with the user,
+// and the site books at once, without asking, when that button is pressed.
 const fdSiteNavigator = (() => {
   const STATUS_ID = "fd-city-sweep-status";
 
@@ -185,17 +186,61 @@ const fdSiteNavigator = (() => {
     await sleep(600);
   }
 
-  function findProviderPanel(providerName) {
-    const target = normalize(providerName);
-    const words = target.split(" ").filter(Boolean);
-    const panels = visibleAll("mat-expansion-panel");
-    const titleOf = (panel) => normalize(panel.querySelector("mat-panel-title")?.textContent);
+  // The words of a name that are long enough to tell one name from another.
+  function nameWords(text) {
+    return normalize(text)
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((word) => word.length >= 3);
+  }
 
-    return (
-      panels.find((panel) => titleOf(panel).includes(target)) ||
-      panels.find((panel) => words.length && words.every((word) => titleOf(panel).includes(word))) ||
-      null
+  // Which of the site's cards belongs to a provider, by the text of each card's
+  // heading. The site does not always write a name the way its search does: a
+  // doctor comes from the search as "SURNAME NAME, FATHER'S NAME" and stands on
+  // the card as "SURNAME NAME". So the tries go from strict to loose:
+  //   1. the heading holds the whole name,
+  //   2. the heading holds the part of the name before its first comma,
+  //   3. the heading holds every word of that part, in any order.
+  // The loose tries decide only when exactly one card fits. With no card
+  // decided the answer is null, and the choice stays with the user.
+  function matchProviderPanel(panels, providerName) {
+    const target = normalize(providerName);
+    if (!target) {
+      return null;
+    }
+    const titled = panels.map((panel) => {
+      const heading =
+        panel.querySelector("mat-panel-title") ||
+        panel.querySelector("mat-expansion-panel-header") ||
+        panel;
+      return { panel, title: normalize(heading.textContent) };
+    });
+    const only = (list) => (list.length === 1 ? list[0].panel : null);
+
+    const whole = titled.find(({ title }) => title.includes(target));
+    if (whole) {
+      return whole.panel;
+    }
+
+    const lead = normalize(target.split(",")[0]);
+    const byLead = lead ? only(titled.filter(({ title }) => title.includes(lead))) : null;
+    if (byLead) {
+      return byLead;
+    }
+
+    const words = nameWords(lead);
+    if (!words.length) {
+      return null;
+    }
+    return only(
+      titled.filter(({ title }) => {
+        const found = new Set(nameWords(title));
+        return words.every((word) => found.has(word));
+      })
     );
+  }
+
+  function findProviderPanel(providerName) {
+    return matchProviderPanel(visibleAll("mat-expansion-panel"), providerName);
   }
 
   async function run(target, onBack) {
@@ -274,7 +319,7 @@ const fdSiteNavigator = (() => {
 
       zoneButton.click();
       showStatus(
-        `${target.providerName}, ζώνη ${target.zone}. Διάλεξε ώρα και πάτησε «Δέσμευση» για να κλείσεις το ραντεβού.`,
+        `${target.providerName}, ζώνη ${target.zone}. Διάλεξε ώρα από τον πίνακα. Προσοχή: το «+» στη στήλη «Δέσμευση» κλείνει το ραντεβού αμέσως, χωρίς επιβεβαίωση.`,
         { onBack }
       );
     } catch (error) {

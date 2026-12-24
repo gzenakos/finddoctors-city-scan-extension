@@ -55,6 +55,7 @@ node --test tests/
 - `tests/bridge.test.js` runs the scan engine against a fake site.
 - `tests/popup.test.js` checks dates, the type-to-pick lists, postal codes, distances and the CSV.
 - `tests/map.test.js` checks the arithmetic of the map.
+- `tests/navigator.test.js` checks how the provider's card is recognised on the site, also when the site writes a doctor's name without the father's name.
 
 The rest is checked by hand. `tests/harness/` is a stand-in for the appointment site that loads the real files of the extension and answers with sample data, so the window can be tried without signing in:
 
