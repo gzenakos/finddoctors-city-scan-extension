@@ -240,6 +240,37 @@ function escapeHtml(value) {
     .replaceAll("'", "&#39;");
 }
 
+// Turns markup into page nodes without innerHTML. Values from the site are
+// escaped where the markup is written. As a second guard the markup is parsed
+// apart from the page, and whatever in it could run code is taken out before
+// its nodes are used: scripts, frames, "on..." attributes, "javascript:" links.
+function markupToNodes(html) {
+  const parsed = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+  for (const element of parsed.body.querySelectorAll(
+    "script, iframe, object, embed, link, meta, style, base"
+  )) {
+    element.remove();
+  }
+  for (const element of parsed.body.querySelectorAll("*")) {
+    for (const attribute of Array.from(element.attributes)) {
+      const name = attribute.name.toLowerCase();
+      const runsCode =
+        name.startsWith("on") ||
+        (["href", "src", "xlink:href"].includes(name) && /^\s*javascript:/i.test(attribute.value));
+      if (runsCode) {
+        element.removeAttribute(attribute.name);
+      }
+    }
+  }
+  const fragment = document.createDocumentFragment();
+  fragment.append(...parsed.body.childNodes);
+  return fragment;
+}
+
+function setMarkup(element, html) {
+  element.replaceChildren(markupToNodes(html));
+}
+
 function plural(count, one, many) {
   return `${count} ${count === 1 ? one : many}`;
 }
@@ -401,14 +432,17 @@ function renderForeaChips() {
     return;
   }
 
-  elements.foreaSummary.innerHTML = lookups.foreis
-    .map((forea) => {
-      const isSelected = selectedForeaIds.has(forea.id);
-      return `<button type="button" class="chip ${isSelected ? "chip--active" : ""}" data-forea-id="${escapeHtml(
-        String(forea.id)
-      )}" aria-pressed="${isSelected}">${escapeHtml(forea.name)}</button>`;
-    })
-    .join("");
+  setMarkup(
+    elements.foreaSummary,
+    lookups.foreis
+      .map((forea) => {
+        const isSelected = selectedForeaIds.has(forea.id);
+        return `<button type="button" class="chip ${isSelected ? "chip--active" : ""}" data-forea-id="${escapeHtml(
+          String(forea.id)
+        )}" aria-pressed="${isSelected}">${escapeHtml(forea.name)}</button>`;
+      })
+      .join("")
+  );
 }
 
 function setSelectedForeaIds(candidateIds) {
@@ -829,14 +863,16 @@ function placesOf(rows) {
 }
 
 // What the window of a pin shows: the providers at that spot, each with its
-// buttons for booking.
-function placePopupHtml(id) {
+// buttons for booking. Null when the pin is not on the map any more.
+function placePopupNodes(id) {
   const place = mapPlaces.get(id);
   return place
-    ? `<ul class="providers">${place.entries
-        .map(({ row, provider, index }) => providerCard(row, provider, index, true))
-        .join("")}</ul>`
-    : "";
+    ? markupToNodes(
+        `<ul class="providers">${place.entries
+          .map(({ row, provider, index }) => providerCard(row, provider, index, true))
+          .join("")}</ul>`
+      )
+    : null;
 }
 
 // Draws the map when it is the view on screen. The map asks Geoapify for its
@@ -852,7 +888,7 @@ function renderMap() {
       onSelect: (id) => {
         selectedPlaceId = id;
       },
-      renderPopup: placePopupHtml
+      renderPopup: placePopupNodes
     });
   }
 
@@ -1087,11 +1123,11 @@ function renderResults(force = false) {
   elements.exportButton.disabled = !rows.length || isRunning();
 
   if (!rows.length) {
-    elements.resultsBody.innerHTML = `<li class="empty">${escapeHtml(emptyResultsText())}</li>`;
+    setMarkup(elements.resultsBody, `<li class="empty">${escapeHtml(emptyResultsText())}</li>`);
     return;
   }
 
-  elements.resultsBody.innerHTML = rows.map(cityCard).join("");
+  setMarkup(elements.resultsBody, rows.map(cityCard).join(""));
 }
 
 // ---------- Tabs ----------

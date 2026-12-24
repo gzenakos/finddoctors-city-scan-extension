@@ -108,14 +108,11 @@ const fdMapView = (() => {
   }
 
   // onSelect(id) is told which pin was picked, or null when its window is
-  // closed. renderPopup(id) gives the HTML shown in the window of a pin.
+  // closed. renderPopup(id) gives the nodes shown in the window of a pin, or
+  // null when it has nothing to show.
   function create(container, { onSelect, renderPopup } = {}) {
     const hasTiles = Boolean(TILE_KEY);
     const sharp = (globalThis.devicePixelRatio || 1) > 1;
-    // Geoapify's free plan asks for its name on the map, next to OpenStreetMap's.
-    const credit = hasTiles
-      ? `<div class="map__credit">Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></div>`
-      : "";
     container.classList.add("map");
     container.classList.toggle("map--plain", !hasTiles);
     container.innerHTML = `
@@ -131,8 +128,13 @@ const fdMapView = (() => {
         <button type="button" data-zoom="1" aria-label="Μεγέθυνση" title="Μεγέθυνση">+</button>
         <button type="button" data-zoom="-1" aria-label="Σμίκρυνση" title="Σμίκρυνση">−</button>
       </div>
-      ${credit}
+      <div class="map__credit">Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></div>
     `;
+    // Geoapify's free plan asks for its name on the map, next to
+    // OpenStreetMap's. A map without their pictures owes them no credit.
+    if (!hasTiles) {
+      container.querySelector(".map__credit").remove();
+    }
 
     const tileLayer = container.querySelector(".map__tiles");
     const pinLayer = container.querySelector(".map__pins");
@@ -193,9 +195,9 @@ const fdMapView = (() => {
 
     // Fills the window of the picked pin, or puts it away when none is picked.
     function showPopup() {
-      const html = selectedId === null ? "" : renderPopup?.(selectedId) || "";
-      popupBody.innerHTML = html;
-      popup.hidden = !html;
+      const nodes = selectedId === null ? null : renderPopup?.(selectedId) || null;
+      popupBody.replaceChildren(...(nodes ? [nodes] : []));
+      popup.hidden = !nodes;
       // The window fits between the top of the map and its pin.
       popupBox.style.maxHeight = `${Math.max(180, size().height - 110)}px`;
     }
