@@ -291,12 +291,16 @@ async function openSite() {
     } else {
       await chrome.tabs.create({ url: SIGN_IN_URL });
     }
-    return;
+  } else {
+    await chrome.tabs.update(tab.id, { active: true });
+    // Firefox for Android has no windows to bring forward.
+    if (tab.windowId !== undefined) {
+      await chrome.windows?.update(tab.windowId, { focused: true });
+    }
   }
-  await chrome.tabs.update(tab.id, { active: true });
-  if (tab.windowId !== undefined) {
-    await chrome.windows?.update(tab.windowId, { focused: true });
-  }
+  // On a phone the toolbar window covers the page and does not go away when
+  // the tab under it changes, so it is closed to show the site.
+  window.close();
 }
 
 function isRunning() {

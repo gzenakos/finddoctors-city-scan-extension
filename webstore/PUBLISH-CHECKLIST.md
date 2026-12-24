@@ -77,3 +77,19 @@ Also certify all three limited-use statements.
 - If you only want direct install by link, choose `Unlisted`.
 - The map loads its pictures from `maps.geoapify.com` (Geoapify) when the user opens it. Check that `TILE_KEY` in `map-view.js` holds the project's key before packaging. Say so if the review asks about network requests. No user data goes with them.
 - If Google rejects the first submission, the most likely review topics are host permission scope and privacy disclosures, not the packaging itself.
+
+## Firefox, for desktop and Android (addons.mozilla.org)
+
+Chrome on a phone runs no extensions. Firefox for Android does, and it installs them from Mozilla's store.
+
+1. Build the package with `scripts/package-firefox.ps1`. Upload `../dist/finddoctors-city-scan-extension-firefox-<version>.zip`, not the Chrome ZIP.
+2. Open `https://addons.mozilla.org/developers/addon/submit/distribution` and sign in with a Mozilla account.
+3. Choose `On this site`, upload the ZIP and tick both `Firefox` and `Firefox for Android` as compatible.
+4. Source code: answer `No`. The files are plain, hand-written JavaScript with no build step.
+5. Name, summary and description: take them from `./STORE-LISTING.md`.
+6. Privacy policy: `https://gzenakos.github.io/finddoctors-city-scan-extension/webstore/`
+7. Notes for reviewers, in English: the extension works only on `www.finddoctors.gov.gr`, in the user's own signed-in session, and sends that site the same requests its own pages send. Nothing goes to the author. The map loads tile images from `maps.geoapify.com` when the user opens it. A reviewer cannot sign in without Greek Taxisnet credentials, so `tests/harness/` in the public repository is a stand-in site that runs the real files.
+
+The manifest of this package says the extension collects no data (`data_collection_permissions: none`). Mozilla defines data transmission widely, so check that statement against its list of data types before the first submission. The two things that leave the browser are named in step 7.
+
+The extension id in `scripts/package-firefox.ps1` must stay the same in every version.

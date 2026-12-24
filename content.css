@@ -423,6 +423,39 @@ html.fd-city-sweep-locked body {
   opacity: 0.7;
 }
 
+/* On a phone the message takes the width of the screen, with its buttons
+   under the text. */
+@media (max-width: 560px) {
+  #fd-city-sweep-status.fd-city-sweep-status {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    flex-wrap: wrap;
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+
+  #fd-city-sweep-status.fd-city-sweep-status .fd-city-sweep-status__text {
+    flex: 1 1 100%;
+  }
+
+  #fd-city-sweep-status.fd-city-sweep-status.is-busy .fd-city-sweep-status__text {
+    flex: 1 1 0;
+  }
+
+  #fd-city-sweep-status.fd-city-sweep-status button {
+    flex: 1 1 auto;
+    min-height: 40px;
+  }
+
+  #fd-city-sweep-status.fd-city-sweep-status .fd-city-sweep-status__close {
+    flex: none;
+    min-width: 40px;
+    margin-left: auto;
+  }
+}
+
 @media (max-width: 640px) {
   #fd-city-sweep-modal.fd-city-sweep-modal {
     padding: 0;
@@ -431,6 +464,8 @@ html.fd-city-sweep-locked body {
   .fd-city-sweep-modal__surface {
     width: 100%;
     height: 100vh;
+    /* On a phone the browser's own bars take part of that height. */
+    height: 100dvh;
     border-radius: 0;
   }
 }

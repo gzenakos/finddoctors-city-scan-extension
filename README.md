@@ -42,7 +42,7 @@ If the Chrome Web Store version is also installed, disable one of the two so tha
 ## Packages
 
 - `scripts/package-webstore.ps1` builds the Chrome Web Store ZIP in `dist/`.
-- `scripts/package-firefox.ps1` builds a separate ZIP for Firefox, desktop and Android, with its own manifest. It has not been tried in Firefox yet.
+- `scripts/package-firefox.ps1` builds a separate ZIP for Firefox, desktop and Android, with its own manifest. It needs Firefox 140 on desktop and 142 on Android. It was installed as a temporary add-on in desktop Firefox 162, where the toolbar window and the test site in `tests/harness/` ran without errors. It has not been tried in Firefox for Android, nor on the real site from Firefox.
 
 ## Tests
 

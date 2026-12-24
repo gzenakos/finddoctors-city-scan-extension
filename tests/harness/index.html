@@ -2,6 +2,8 @@
 <html lang="el">
   <head>
     <meta charset="utf-8">
+    <!-- The real site has the same line, so it is laid out for phone screens too. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Δοκιμαστικό site</title>
     <link rel="stylesheet" href="../../content.css">
     <style>
@@ -24,7 +26,9 @@
       }
 
       .card {
+        box-sizing: border-box;
         width: 420px;
+        max-width: 100%;
         margin: 30px auto;
         padding: 16px;
         background: #ffffff;

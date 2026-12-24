@@ -17,7 +17,17 @@ body {
   width: 680px;
   padding: 12px;
   display: grid;
+  /* A row that is too wide must not widen the whole window. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
+}
+
+/* On a phone (Firefox for Android) the toolbar window is as wide as the
+   screen. */
+@media (max-device-width: 720px) {
+  .app {
+    width: 100%;
+  }
 }
 
 body.fd-embedded,
@@ -798,6 +808,8 @@ input[aria-invalid="true"] {
    inner one stands above it, centred. */
 .map__popup {
   position: absolute;
+  /* Above the zoom buttons, which it covers on a narrow map. */
+  z-index: 2;
   top: 0;
   left: 0;
   width: 0;
@@ -1055,14 +1067,15 @@ body.fd-embedded .list-wrap {
 
 .results-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
 }
 
 .results-actions {
   display: flex;
-  flex: none;
+  flex-wrap: wrap;
   gap: 6px;
 }
 

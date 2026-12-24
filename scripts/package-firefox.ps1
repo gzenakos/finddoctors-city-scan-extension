@@ -9,7 +9,8 @@
 #   - An (empty) Android block marks the extension as fit for Firefox for
 #     Android.
 #
-# This package has not been tried in Firefox yet.
+# The package was installed as a temporary add-on in desktop Firefox 162. It has
+# not been tried in Firefox for Android.
 
 $ErrorActionPreference = "Stop"
 
@@ -23,9 +24,12 @@ $stageDir = Join-Path $distDir "package-firefox"
 
 # The id must stay the same in every version sent to Mozilla's store.
 $extensionId = "{7d8fff58-b2c7-4047-9f6a-59fed57056e5}"
-# The first Firefox that starts the background script when a service worker is
-# also listed.
-$minimumFirefox = "121.0"
+# The first Firefox versions that show the user, at install, both the site the
+# extension works on and its statement about data: 140 on desktop and 142 on
+# Android. Older ones would install it without access to the site (before 127)
+# or without showing the statement.
+$minimumFirefox = "140.0"
+$minimumFirefoxAndroid = "142.0"
 
 $manifestText = [System.IO.File]::ReadAllText((Join-Path $extensionDir "manifest.json"), [System.Text.Encoding]::UTF8)
 $manifest = $manifestText | ConvertFrom-Json
@@ -41,7 +45,7 @@ $manifest | Add-Member -NotePropertyName "browser_specific_settings" -NoteProper
     # this against Mozilla's definitions before the first submission.
     data_collection_permissions = [ordered]@{ required = @("none") }
   }
-  gecko_android = [ordered]@{ strict_min_version = $minimumFirefox }
+  gecko_android = [ordered]@{ strict_min_version = $minimumFirefoxAndroid }
 })
 
 New-Item -ItemType Directory -Force -Path $distDir | Out-Null
