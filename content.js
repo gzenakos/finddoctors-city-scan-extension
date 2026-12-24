@@ -249,6 +249,142 @@ function renderClock() {
       renew.setAttribute("aria-label", label);
     }
   }
+
+  syncSessionLock(expired, refusedAt > lastActivityAt);
+}
+
+// ---------- Lock once the time is up ----------
+
+const LOCK_ID = "fd-city-sweep-lock";
+// A page that has only just loaded has not heard from the server yet, so the
+// clock may still show the time of an older visit. The lock waits this long
+// for the page's first requests before it trusts a clock that has run out.
+const LOCK_GRACE_MS = 3000;
+// The parts of the page that the lock switched off, to switch them on again.
+let lockedElements = [];
+
+// Once the time is up, whatever the user does next on the page would fail or
+// be lost, so the page is covered and the only thing left to do is to load it
+// again. The cover goes away by itself if the session turns out to be alive,
+// for example after the page was loaded again in another tab.
+function syncSessionLock(expired, refused) {
+  const wanted =
+    expired && isAppRoute() && (refused || performance.now() > LOCK_GRACE_MS);
+  const lock = document.getElementById(LOCK_ID);
+  if (wanted && !lock) {
+    showSessionLock(refused);
+  } else if (!wanted && lock) {
+    hideSessionLock();
+  }
+}
+
+function showSessionLock(refused) {
+  const lock = document.createElement("div");
+  lock.id = LOCK_ID;
+  lock.className = "fd-city-sweep-lock";
+  lock.setAttribute("role", "alertdialog");
+  lock.setAttribute("aria-modal", "true");
+  lock.setAttribute("aria-labelledby", "fd-city-sweep-lock-title");
+  lock.setAttribute("aria-describedby", "fd-city-sweep-lock-text");
+
+  const card = document.createElement("div");
+  card.className = "fd-city-sweep-lock__card";
+
+  const title = document.createElement("h2");
+  title.id = "fd-city-sweep-lock-title";
+  title.textContent = refused ? "Η συνεδρία έληξε" : "Ο χρόνος της συνεδρίας τελείωσε";
+
+  const text = document.createElement("p");
+  text.id = "fd-city-sweep-lock-text";
+  text.textContent = refused
+    ? "Το finddoctors.gov.gr έκλεισε τη συνεδρία σου. Για να συνεχίσεις, φόρτωσε ξανά τη σελίδα: θα ανοίξει η σελίδα σύνδεσης."
+    : "Το finddoctors.gov.gr κλείνει τη συνεδρία όταν μείνει χωρίς ενέργεια, και ο χρόνος αυτός πέρασε. Για να συνεχίσεις, φόρτωσε ξανά τη σελίδα. Αν η συνεδρία έχει κλείσει, θα ανοίξει η σελίδα σύνδεσης.";
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "fd-city-sweep-lock__reload";
+  button.textContent = "Επαναφόρτωση σελίδας";
+  button.addEventListener("click", () => reloadLockedPage(button));
+
+  card.append(title, text, button);
+  lock.append(card);
+
+  // Nothing else on the page can be clicked, typed into or reached with Tab.
+  lockedElements = Array.from(document.body.children).filter((element) => !element.inert);
+  for (const element of lockedElements) {
+    element.inert = true;
+  }
+  document.body.appendChild(lock);
+  document.documentElement.classList.add("fd-city-sweep-locked");
+  document.addEventListener("focusin", keepFocusInLock, true);
+  window.addEventListener("keydown", keepKeysInLock, true);
+  button.focus();
+}
+
+function hideSessionLock() {
+  document.getElementById(LOCK_ID)?.remove();
+  for (const element of lockedElements) {
+    element.inert = false;
+  }
+  lockedElements = [];
+  document.documentElement.classList.remove("fd-city-sweep-locked");
+  document.removeEventListener("focusin", keepFocusInLock, true);
+  window.removeEventListener("keydown", keepKeysInLock, true);
+}
+
+// The site may add parts to the page after the lock went up.
+function keepFocusInLock(event) {
+  const lock = document.getElementById(LOCK_ID);
+  if (lock && !lock.contains(event.target)) {
+    lock.querySelector("button")?.focus();
+  }
+}
+
+// Keys do not reach the page under the lock. They are not cancelled, so the
+// browser's own keys, such as F5, keep working.
+function keepKeysInLock(event) {
+  const lock = document.getElementById(LOCK_ID);
+  if (!lock) {
+    return;
+  }
+  if (event.key === "Tab") {
+    event.preventDefault();
+    lock.querySelector("button")?.focus();
+  }
+  if (!lock.contains(event.target)) {
+    event.stopImmediatePropagation();
+  }
+}
+
+// Loads the page again. A session that the site has ended would leave the
+// loaded page with nothing to show, so in that case it opens at sign-in.
+async function reloadLockedPage(button) {
+  button.disabled = true;
+  button.textContent = "Φόρτωση...";
+
+  let result = null;
+  try {
+    result = (await bridgeCommand("keepAlive", null, 8000)).result;
+  } catch {
+    result = null;
+  }
+
+  if (result?.status === 401 || result?.status === 403) {
+    goToSignIn();
+    return;
+  }
+  if (result?.renewed) {
+    // The session is alive after all. The page that loads next reads the time
+    // of the last request from storage, so it is saved before the page goes.
+    const now = Date.now();
+    noteActivity(now);
+    try {
+      await chrome.storage.local.set({ [ACTIVITY_KEY]: now });
+    } catch {
+      // The page loads again all the same.
+    }
+  }
+  window.location.reload();
 }
 
 // Until the user moves it, the button sits right under the site's home button,
@@ -448,6 +584,7 @@ async function syncFloatingButton() {
     existing?.remove();
     closeCitySweepModal();
     fdSiteNavigator.hideStatus();
+    hideSessionLock();
     return;
   }
 
